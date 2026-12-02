@@ -259,6 +259,17 @@ The approval and every other call of the API accept a bearer token that Keycloak
 - Follow-up: The landing page and `eduide-session` parts above.
 - Follow-up: A switch per template to turn Git accounts off (exams), Git LFS through the proxy.
 
+### Experimental status
+
+The landing page and the user docs mark Git accounts as experimental.
+The mark goes away when all three hold:
+
+1. Four weeks on the demo installation and two weeks on a production installation without a security finding.
+2. GitLab is tested against a real GitLab instance, not only against the fake provider of the e2e suite.
+3. The choice between a GitHub OAuth App (scope `repo`, built) and a GitHub App with per-repository rights is final, so that users do not have to connect again afterwards.
+
+Decided for the first release: the approval default stays `write`, and GitHub stays an OAuth App.
+
 ## Pros and Cons of the Options
 
 ### Token in the session
