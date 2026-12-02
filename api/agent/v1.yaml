@@ -87,6 +87,7 @@ paths:
       parameters:
         - {name: after, in: query, schema: {type: integer, minimum: 0, default: 0}}
         - {name: timeout, in: query, schema: {type: integer, minimum: 0, maximum: 60, default: 30}}
+        - {name: approvals, in: query, schema: {type: integer, enum: [0, 1], default: 0}, description: "With `1` the answer includes `git-approval` notices. Only `eduide-session` 0.3.0 and later sends it: an older extension shows every notice that is not `info` as an idle warning."}
       responses:
         "200":
           description: Session state.

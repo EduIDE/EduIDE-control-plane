@@ -205,7 +205,7 @@ func (s *Server) ListGitProviderRepositories(w http.ResponseWriter, r *http.Requ
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	rec, err := s.git.Token(ctx, owner, name)
+	rec, err := s.git.TokenWithoutUse(ctx, owner, name)
 	if errors.Is(err, gitaccount.ErrNotConnected) {
 		writeProblem(w, problem(CodeGitNotConnected, "connect your "+e.Config.DisplayName+" account first"))
 		return

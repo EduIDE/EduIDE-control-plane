@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { AgentClient, type Notice } from "./agent";
+import { AgentClient, approveTarget, type Notice } from "./agent";
 import { GitRewrite } from "./git";
 
 let client: AgentClient | undefined;
@@ -14,8 +14,9 @@ function show(client: () => AgentClient | undefined, n: Notice) {
     const approve = "Approve";
     void vscode.window.showWarningMessage(text, approve).then((choice) => {
       // The link opens in the browser tab of the user, never in a frame of this IDE: code in the session could cover a frame.
-      if (choice === approve && n.url && /^https?:\/\//.test(n.url)) {
-        void vscode.env.openExternal(vscode.Uri.parse(n.url));
+      const target = approveTarget(n);
+      if (choice === approve && target) {
+        void vscode.env.openExternal(vscode.Uri.parse(target));
       }
     });
     return;

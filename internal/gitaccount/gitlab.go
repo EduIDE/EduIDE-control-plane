@@ -65,7 +65,7 @@ func (g *gitlab) Repositories(ctx context.Context, accessToken, query string) ([
 		Visibility string    `json:"visibility"`
 		Activity   time.Time `json:"last_activity_at"`
 	}
-	q := url.Values{"membership": {"true"}, "order_by": {"last_activity_at"}, "sort": {"desc"}, "simple": {"true"}, "per_page": {"100"}, "search": {query}}
+	q := url.Values{"membership": {"true"}, "order_by": {"last_activity_at"}, "sort": {"desc"}, "simple": {"true"}, "search_namespaces": {"true"}, "per_page": {"100"}, "search": {query}}
 	if err := g.getJSON(ctx, "repositories", g.ep.API+"/projects?"+q.Encode(), accessToken, &l); err != nil {
 		return nil, err
 	}

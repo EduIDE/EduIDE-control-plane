@@ -193,7 +193,7 @@ func (h *Handler) upstreamDeniedMessage(st *reqState) string {
 		return gitapi.ConnectMessage(st.prov.DisplayName, h.landingURL)
 	}
 	if st.cred == nil && st.approval != "" { // an account exists: the user can approve the repository for this session
-		return gitapi.ApproveMessage(h.landingURL, st.session, st.t.Host, st.t.Repo, gitapi.KindRead)
+		return gitapi.ApproveMessage(h.landingURL, st.session, st.t.Host, st.t.Repo, gitapi.KindRead, st.approval)
 	}
 	if st.cred == nil { // an account exists, but this session uses it for its own repository only
 		return gitapi.OtherRepositoryMessage(st.prov.DisplayName, st.sessionRepo, st.t.Host, st.t.Repo)
@@ -205,7 +205,7 @@ func (h *Handler) upstreamDeniedMessage(st *reqState) string {
 // request through (an account exists and the mode allows it).
 func (h *Handler) setApproveHeader(hd http.Header, st *reqState) {
 	if st.cred == nil && st.connected && st.approval != "" {
-		hd.Set(gitapi.ApproveHeader, gitapi.ApproveURL(h.landingURL, st.session, st.t.Host, st.t.Repo))
+		hd.Set(gitapi.ApproveHeader, gitapi.ApproveURL(h.landingURL, st.session, st.t.Host, st.t.Repo, st.approval))
 	}
 }
 

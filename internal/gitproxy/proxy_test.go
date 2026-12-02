@@ -285,13 +285,14 @@ func TestRefusalCarriesTheApproveHeaderOnlyWhenApprovalHelps(t *testing.T) {
 	notFound := rtFunc(func(r *http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 404, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
 	})
-	link := gitapi.ApproveURL("https://landing.test", "s-1", "h.test", "o/r")
+	link := gitapi.ApproveURL("https://landing.test", "s-1", "h.test", "o/r", "write")
 	for _, tc := range []struct {
 		name, query string
 		az          gitapi.AuthorizeResponse
 		want        string
 	}{
 		{"anonymous read, account, approval on", "git-upload-pack", gitapi.AuthorizeResponse{Allow: true, Reason: gitapi.ReasonAnonymousOther, Session: "s-1", Connected: true, ApprovalMode: "write"}, link},
+		{"anonymous read, mode read asks for read", "git-upload-pack", gitapi.AuthorizeResponse{Allow: true, Reason: gitapi.ReasonAnonymousOther, Session: "s-1", Connected: true, ApprovalMode: "read"}, gitapi.ApproveURL("https://landing.test", "s-1", "h.test", "o/r", "read")},
 		{"anonymous read, no account", "git-upload-pack", gitapi.AuthorizeResponse{Allow: true, Reason: gitapi.ReasonAnonymousOther, Session: "s-1"}, ""},
 		{"anonymous read, approvals off", "git-upload-pack", gitapi.AuthorizeResponse{Allow: true, Reason: gitapi.ReasonAnonymousOther, Session: "s-1", Connected: true}, ""},
 		{"push rule, approval helps", "git-receive-pack", gitapi.AuthorizeResponse{Reason: gitapi.ReasonPushRule, Message: "no", Session: "s-1", Connected: true, ApprovalMode: "write"}, link},

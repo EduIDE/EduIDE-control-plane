@@ -315,7 +315,9 @@ func (a *Agent) LocalHandler() http.Handler {
 	return mux
 }
 
-func (a *Agent) snapshot() (agentapi.LocalSession, <-chan struct{}) {
+// snapshot is the state for one poll. git-approval notices are left out unless the caller asked for them: an
+// extension older than 0.3.0 would show every notice that is not "info" as an idle warning.
+func (a *Agent) snapshot(approvals bool) (agentapi.LocalSession, <-chan struct{}) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := agentapi.LocalSession{Version: a.version, Claimed: a.session != ""}
@@ -327,7 +329,9 @@ func (a *Agent) snapshot() (agentapi.LocalSession, <-chan struct{}) {
 		s.Data = &d
 	}
 	// A notice can expire while it waits in the queue.
-	n := slices.DeleteFunc(slices.Clone(a.notices), func(n agentapi.Notice) bool { return n.At != nil && n.At.Before(time.Now()) })
+	n := slices.DeleteFunc(slices.Clone(a.notices), func(n agentapi.Notice) bool {
+		return n.At != nil && n.At.Before(time.Now()) || n.Kind == agentapi.GitApproval && !approvals
+	})
 	if len(n) > 0 {
 		s.Notices = &n
 	}
@@ -351,7 +355,7 @@ func (a *Agent) getSession(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 	for {
-		s, changed := a.snapshot()
+		s, changed := a.snapshot(r.URL.Query().Get("approvals") == "1")
 		if s.Version > after {
 			a.delivered(s)
 			writeJSON(w, s)

@@ -308,7 +308,7 @@ func TestGitHubRepositoriesPagingCapAndFilter(t *testing.T) {
 func TestGitLabRepositories(t *testing.T) {
 	srv := repoServer(t, func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if r.Header.Get("Authorization") != "Bearer tok" || q.Get("membership") != "true" || q.Get("order_by") != "last_activity_at" || q.Get("search") != "my repo" {
+		if r.Header.Get("Authorization") != "Bearer tok" || q.Get("membership") != "true" || q.Get("order_by") != "last_activity_at" || q.Get("search") != "my repo" || q.Get("search_namespaces") != "true" {
 			w.WriteHeader(400)
 			return
 		}

@@ -135,22 +135,31 @@ func ConnectMessage(displayName, landingURL string) string {
 	return "Connect your " + displayName + " account to open this repository: " + landingURL
 }
 
+// ApproveAccess is the access an approval link asks for: write, which grants read and push, unless the deployment's
+// approval mode is read, which cannot grant a push.
+func ApproveAccess(mode string) string {
+	if mode == "read" {
+		return "read"
+	}
+	return "write"
+}
+
 // ApproveURL is the landing page link that lets the user approve a repository for one session. The landing page
 // shows session and repository and needs an explicit click and the user's login. The link holds no secret.
-// An approval always grants read and write, so the link always says so.
-func ApproveURL(landingURL, session, host, repo string) string {
+// mode is the approval mode of the deployment ("read" or "write").
+func ApproveURL(landingURL, session, host, repo, mode string) string {
 	return strings.TrimRight(landingURL, "/") + "/?session=" + url.QueryEscape(session) +
-		"&approveRepo=" + url.QueryEscape("https://"+host+"/"+NormalizeRepo(repo)) + "&access=write"
+		"&approveRepo=" + url.QueryEscape("https://"+host+"/"+NormalizeRepo(repo)) + "&access=" + ApproveAccess(mode)
 }
 
 // ApproveMessage is what a user sees when approving the repository for the session could help. kind is the
 // request that was refused (KindRead or KindPush); it only picks the wording.
-func ApproveMessage(landingURL, session, host, repo, kind string) string {
+func ApproveMessage(landingURL, session, host, repo, kind, mode string) string {
 	verb := "use"
 	if kind == KindPush {
 		verb = "push to"
 	}
-	return "This session may not " + verb + " " + host + "/" + NormalizeRepo(repo) + " yet. Approve it here: " + ApproveURL(landingURL, session, host, repo)
+	return "This session may not " + verb + " " + host + "/" + NormalizeRepo(repo) + " yet. Approve it here: " + ApproveURL(landingURL, session, host, repo, mode)
 }
 
 // OtherRepositoryMessage is shown when an anonymous read of a repository other than the session's fails at the

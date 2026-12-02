@@ -31,6 +31,24 @@ func (e NoticeKind) Valid() bool {
 	}
 }
 
+// Defines values for GetSessionParamsApprovals.
+const (
+	N0 GetSessionParamsApprovals = 0
+	N1 GetSessionParamsApprovals = 1
+)
+
+// Valid indicates whether the value is a known member of the GetSessionParamsApprovals enum.
+func (e GetSessionParamsApprovals) Valid() bool {
+	switch e {
+	case N0:
+		return true
+	case N1:
+		return true
+	default:
+		return false
+	}
+}
+
 // ClaimRequest defines model for ClaimRequest.
 type ClaimRequest struct {
 	// Data Launch data from the session's data Secret, after the allowlist check.
@@ -103,7 +121,13 @@ type Status struct {
 type GetSessionParams struct {
 	After   *int `form:"after,omitempty" json:"after,omitempty"`
 	Timeout *int `form:"timeout,omitempty" json:"timeout,omitempty"`
+
+	// Approvals With `1` the answer includes `git-approval` notices. Only `eduide-session` 0.3.0 and later sends it: an older extension shows every notice that is not `info` as an idle warning.
+	Approvals *GetSessionParamsApprovals `form:"approvals,omitempty" json:"approvals,omitempty"`
 }
+
+// GetSessionParamsApprovals defines parameters for GetSession.
+type GetSessionParamsApprovals int
 
 // ClaimJSONRequestBody defines body for Claim for application/json ContentType.
 type ClaimJSONRequestBody = ClaimRequest
