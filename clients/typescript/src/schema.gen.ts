@@ -298,6 +298,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/git/providers/{name}/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["Name"];
+            };
+            cookie?: never;
+        };
+        /**
+         * @description The repositories the calling user's account on this provider can reach, newest activity first, at most 100.
+         *     The service reads them with the user's token; the token never leaves the service. `q` is a case-insensitive part
+         *     of the full name. GitHub has no name search on this list: the service reads the 300 most recently pushed
+         *     repositories and filters them. `url` is the repository on the provider host, ready for the start link `/?gitUri=`.
+         *     Problem codes: `git-not-connected` (no account on this provider), `git-provider-error` (the host did not answer).
+         */
+        get: operations["listGitProviderRepositories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/git/callback": {
         parameters: {
             query?: never;
@@ -550,6 +575,19 @@ export interface components {
             connected: boolean;
             /** @description Account login at the host, only when connected. */
             login?: string;
+        };
+        GitProviderRepository: {
+            /** @description `group/project` as the host names it. */
+            fullName: string;
+            /** @description `https://<host>/<fullName>`. */
+            url: string;
+            /** @description False only for a repository everybody can read. */
+            private: boolean;
+            /**
+             * Format: date-time
+             * @description Last push or activity.
+             */
+            updatedAt: string;
         };
         GitConnectRequest: {
             /** @description Relative path on the landing page the callback redirects to. Must start with a single `/`. */
@@ -1722,6 +1760,67 @@ export interface operations {
             };
             /** @description Too many calls (`rate-limited`). */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listGitProviderRepositories: {
+        parameters: {
+            query?: {
+                q?: string;
+            };
+            header?: never;
+            path: {
+                name: components["parameters"]["Name"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Repositories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitProviderRepository"][];
+                };
+            };
+            /** @description No provider has this name (`not-found`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No account on this provider (`git-not-connected`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many calls (`rate-limited`). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The Git host failed (`git-provider-error`). */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

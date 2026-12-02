@@ -377,6 +377,47 @@ paths:
             application/problem+json:
               schema: {$ref: "#/components/schemas/Problem"}
         default: {$ref: "#/components/responses/Problem"}
+  /git/providers/{name}/repositories:
+    parameters:
+      - $ref: "#/components/parameters/Name"
+    get:
+      operationId: listGitProviderRepositories
+      tags: [git]
+      description: |
+        The repositories the calling user's account on this provider can reach, newest activity first, at most 100.
+        The service reads them with the user's token; the token never leaves the service. `q` is a case-insensitive part
+        of the full name. GitHub has no name search on this list: the service reads the 300 most recently pushed
+        repositories and filters them. `url` is the repository on the provider host, ready for the start link `/?gitUri=`.
+        Problem codes: `git-not-connected` (no account on this provider), `git-provider-error` (the host did not answer).
+      parameters:
+        - {name: q, in: query, required: false, schema: {type: string, maxLength: 100}}
+      responses:
+        "200":
+          description: Repositories.
+          content:
+            application/json:
+              schema: {type: array, maxItems: 100, items: {$ref: "#/components/schemas/GitProviderRepository"}}
+        "404":
+          description: No provider has this name (`not-found`).
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+        "409":
+          description: No account on this provider (`git-not-connected`).
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+        "429":
+          description: Too many calls (`rate-limited`).
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+        "502":
+          description: The Git host failed (`git-provider-error`).
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
+        default: {$ref: "#/components/responses/Problem"}
   /git/callback:
     post:
       operationId: gitCallback
@@ -650,6 +691,14 @@ components:
         displayName: {type: string}
         connected: {type: boolean}
         login: {type: string, description: "Account login at the host, only when connected."}
+    GitProviderRepository:
+      type: object
+      required: [fullName, url, private, updatedAt]
+      properties:
+        fullName: {type: string, description: "`group/project` as the host names it."}
+        url: {type: string, description: "`https://<host>/<fullName>`."}
+        private: {type: boolean, description: "False only for a repository everybody can read."}
+        updatedAt: {type: string, format: date-time, description: "Last push or activity."}
     GitConnectRequest:
       type: object
       additionalProperties: false

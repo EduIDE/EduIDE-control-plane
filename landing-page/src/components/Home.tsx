@@ -7,7 +7,7 @@ import { useI18n } from '../i18n';
 import { buildTileRequest } from '../launch';
 import { type Row, toRows } from '../overview';
 import { EnvironmentRows } from './EnvironmentRows';
-import { GitAccounts } from './GitAccounts';
+import { GitRepositoryList } from './GitRepositoryList';
 import { InfoDialog, PickDialog } from './TemplateDialogs';
 import { TemplateTile } from './TemplateTile';
 import { useNow } from './useNow';
@@ -24,23 +24,12 @@ interface HomeProps {
     onReconnect?: () => void;
     /** Git providers with the connection state of the user; empty when the feature is off. */
     providers?: GitProvider[];
-    onProvidersChange?: () => void;
 }
 
 type Dialogs = { kind: 'info' | 'pick'; template: Template } | undefined;
 
 /** Your sessions on top, new ones below. Both `/` and `/me/overview` show this page. */
-export const Home = ({
-    api,
-    templates,
-    error,
-    firstName,
-    onLaunch,
-    onStartRow,
-    onReconnect,
-    providers,
-    onProvidersChange
-}: HomeProps): React.JSX.Element => {
+export const Home = ({ api, templates, error, firstName, onLaunch, onStartRow, onReconnect, providers }: HomeProps): React.JSX.Element => {
     const { t } = useI18n();
     const { overview, lost, recovered } = useOverview(api);
     const reconnect = useRef(onReconnect);
@@ -111,7 +100,7 @@ export const Home = ({
                     </div>
                 </section>
             )}
-            {providers && providers.length > 0 && <GitAccounts api={api} providers={providers} onChange={() => onProvidersChange?.()} />}
+            {providers && providers.length > 0 && <GitRepositoryList api={api} providers={providers} />}
             {dialog?.kind === 'info' && <InfoDialog template={dialog.template} onClose={() => setDialog(undefined)} onStart={pick} />}
             {dialog?.kind === 'pick' && (
                 <PickDialog

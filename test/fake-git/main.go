@@ -28,6 +28,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -137,6 +138,8 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("POST /oauth/token", s.tokenEndpoint)
 	mux.HandleFunc("POST /oauth/revoke", s.revoke)
 	mux.HandleFunc("GET /api/v4/user", s.user)
+	mux.HandleFunc("GET /api/v4/projects", s.listRepos)
+	mux.HandleFunc("GET /user/repos", s.listRepos)
 	mux.HandleFunc("/", s.git)
 	return logPaths(mux)
 }
@@ -255,6 +258,43 @@ func (s *server) user(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": accountID, "username": accountLogin, "name": accountName})
+}
+
+// listRepos answers the repository listing of GitLab (/api/v4/projects?search=) and of GitHub (/user/repos) from the
+// seeded repositories, in the shape of the route that was called, most recent activity first. GitHub has no search
+// parameter: the service filters on its side, so the fake ignores one there. Only the first page has entries.
+func (s *server) listRepos(w http.ResponseWriter, r *http.Request) {
+	t, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	s.mu.Lock()
+	ok := s.valid(t)
+	s.mu.Unlock()
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"message": "401 Unauthorized"})
+		return
+	}
+	names := make([]string, 0, len(repos))
+	for n := range repos {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	gitlab := strings.HasPrefix(r.URL.Path, "/api/v4/")
+	out := []map[string]any{}
+	for i, n := range names {
+		if !gitlab && r.URL.Query().Get("page") > "1" || gitlab && !strings.Contains(strings.ToLower(n), strings.ToLower(r.URL.Query().Get("search"))) {
+			continue
+		}
+		at := s.now().Add(-time.Duration(i) * time.Hour).UTC().Format(time.RFC3339)
+		if gitlab {
+			vis := "private"
+			if !repos[n] {
+				vis = "public"
+			}
+			out = append(out, map[string]any{"path_with_namespace": n, "visibility": vis, "last_activity_at": at})
+		} else {
+			out = append(out, map[string]any{"full_name": n, "private": repos[n], "pushed_at": at})
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // git serves /{group}/{project}.git/... with git http-backend after the auth rules of the fake. Like GitLab, it

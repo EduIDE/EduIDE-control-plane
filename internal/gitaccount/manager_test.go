@@ -575,3 +575,32 @@ func TestLockOutlastsRefresh(t *testing.T) {
 		t.Errorf("lock TTL %s does not outlast refresh timeout %s plus store backoff %s", defaultLockTTL, refreshTimeout, backoff)
 	}
 }
+
+func TestTokenWithoutUseDoesNotCountAsAUse(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	r.save(t, "alice", "gl", time.Hour)
+	// The last use is two days old; the token itself is still fresh, so nothing is refreshed.
+	sec := r.secret(t, "alice", "gl")
+	before := r.clk.now().Add(-48 * time.Hour).UTC().Format(time.RFC3339)
+	sec.Annotations[v1alpha1.AnnotationGitLastUsed] = before
+	if err := r.k.Update(ctx, sec); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := r.m.TokenWithoutUse(ctx, "alice", "gl")
+	if err != nil || rec.AccessToken != tokAccess {
+		t.Fatalf("%+v %v", rec, err)
+	}
+	if got := r.secret(t, "alice", "gl").Annotations[v1alpha1.AnnotationGitLastUsed]; got != before {
+		t.Errorf("last-used moved: %s -> %s", before, got)
+	}
+	if _, err := r.m.TokenWithoutUse(ctx, "bob", "gl"); !errors.Is(err, ErrNotConnected) {
+		t.Errorf("bob: %v", err)
+	}
+	if _, err := r.m.Token(ctx, "alice", "gl"); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.secret(t, "alice", "gl").Annotations[v1alpha1.AnnotationGitLastUsed]; got == before {
+		t.Error("Token no longer counts as a use")
+	}
+}

@@ -1,7 +1,9 @@
 export interface Notice {
-  kind: "idle-warning" | "max-warning" | "info";
+  kind: "idle-warning" | "max-warning" | "info" | "git-approval";
   message: string;
   at?: string;
+  // Only with git-approval: the landing page link that approves a repository for this session.
+  url?: string;
 }
 
 export interface LocalSession {
@@ -30,9 +32,14 @@ export interface AgentClientOptions {
   beforeExpose?: () => Promise<void>;
 }
 
+// The link the Approve button opens: only an http(s) URL, never another scheme.
+export function approveTarget(n: Notice): string | undefined {
+  return n.kind === "git-approval" && n.url && /^https?:\/\//i.test(n.url) ? n.url : undefined;
+}
+
 const STORE_KEY = "eduide.shownNotices";
 const MAX_REMEMBERED = 32;
-const noticeKey = (n: Notice) => `${n.kind}|${n.at ?? ""}|${n.message}`;
+const noticeKey = (n: Notice) => `${n.kind}|${n.at ?? ""}|${n.url ?? ""}|${n.message}`;
 
 export class AgentClient {
   private version = 0;
@@ -141,7 +148,7 @@ export class AgentClient {
     while (!this.stopped) {
       try {
         const r = await fetch(
-          `${this.o.baseUrl}/v1/session?after=${this.version}&timeout=${timeout}`,
+          `${this.o.baseUrl}/v1/session?after=${this.version}&timeout=${timeout}&approvals=1`,
           // A hung agent must not stall the loop forever.
           { signal: AbortSignal.any([this.abort.signal, AbortSignal.timeout((timeout + 1) * 2000)]) },
         );

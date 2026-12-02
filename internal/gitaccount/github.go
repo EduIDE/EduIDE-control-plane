@@ -5,7 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+	"time"
+
+	"github.com/EduIDE/EduIDE-control-plane/internal/gitapi"
 )
 
 // github is a GitHub OAuth App (also on GitHub Enterprise Server). Its tokens do not expire and have no refresh token.
@@ -68,4 +72,43 @@ func orElse(a, b string) string {
 		return a
 	}
 	return b
+}
+
+// Repositories reads /user/repos, which has no name search.
+// shortcut: reads at most 3 pages of 100 and filters here, so a match deeper than 300 repositories is not found; use the search API when that matters.
+func (g *github) Repositories(ctx context.Context, accessToken, query string) ([]Repository, error) {
+	out := []Repository{}
+	for page := 1; page <= 3 && len(out) < MaxRepositories; page++ {
+		var l []struct {
+			FullName  string    `json:"full_name"`
+			Private   bool      `json:"private"`
+			PushedAt  time.Time `json:"pushed_at"`
+			UpdatedAt time.Time `json:"updated_at"`
+		}
+		u := fmt.Sprintf("%s/user/repos?sort=pushed&per_page=100&page=%d", g.ep.API, page)
+		if err := g.getJSON(ctx, "repositories", u, accessToken, &l); err != nil {
+			return nil, err
+		}
+		for _, r := range l {
+			if len(out) < MaxRepositories && matches(r.FullName, query) {
+				if r.PushedAt.IsZero() {
+					r.PushedAt = r.UpdatedAt
+				}
+				out = append(out, Repository{FullName: r.FullName, URL: "https://" + g.cfg.Host + "/" + r.FullName, Private: r.Private, UpdatedAt: r.PushedAt})
+			}
+		}
+		if len(l) < 100 {
+			break
+		}
+	}
+	return usable(out), nil
+}
+
+func matches(name, query string) bool {
+	return strings.Contains(strings.ToLower(name), strings.ToLower(query))
+}
+
+// usable drops names the start link would refuse anyway.
+func usable(l []Repository) []Repository {
+	return slices.DeleteFunc(l, func(r Repository) bool { _, ok := gitapi.CanonicalRepo(r.FullName); return !ok })
 }

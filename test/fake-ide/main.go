@@ -149,7 +149,7 @@ func (i *ide) poll(ctx context.Context) {
 	client := &http.Client{Timeout: 45 * time.Second}
 	var after int64
 	for ctx.Err() == nil {
-		u := fmt.Sprintf("%s/v1/session?after=%d&timeout=%s", i.agent, after, url.QueryEscape(env("FAKE_IDE_POLL_TIMEOUT", "30")))
+		u := fmt.Sprintf("%s/v1/session?after=%d&timeout=%s&approvals=1", i.agent, after, url.QueryEscape(env("FAKE_IDE_POLL_TIMEOUT", "30")))
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 		resp, err := client.Do(req)
 		if err != nil {

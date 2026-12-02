@@ -62,15 +62,29 @@ test("connect through the page", async ({ page }) => {
   await api(page, "DELETE", "/git/providers/fake");
   await page.reload();
 
+  // Without an account the home page offers to connect; the accounts live behind the profile menu.
+  await expect(page.getByTestId("git-repos")).toContainText("Connect a Git account");
+  const accounts = async () => {
+    await page.getByTestId("account-button").click();
+    await page.getByTestId("menu-git").click();
+    await expect(page.getByTestId("git-accounts")).toBeVisible();
+  };
+  await accounts();
   const row = page.getByTestId("git-provider-fake");
-  await expect(page.getByRole("heading", { name: "Git accounts" })).toBeVisible();
   await expect(row).toContainText("Fake Git");
   await expect(row).toContainText("Not connected");
   await row.getByTestId("git-connect").click();
 
   // The provider redirects to /git/callback, the page completes the flow and returns to where it was.
-  await expect(page.getByTestId("git-provider-fake")).toContainText("Connected as e2euser", { timeout: 30_000 });
+  // The home page then lists the repositories of the account, each a start link.
+  await expect(page.getByTestId("git-repo").filter({ hasText: "course/ex1" })).toHaveAttribute(
+    "href",
+    `/?gitUri=${encodeURIComponent(PRIVATE_REPO.replace(/\.git$/, ""))}`,
+    { timeout: 30_000 },
+  );
   expect(page.url()).not.toMatch(/code=|state=/);
+  await accounts();
+  await expect(page.getByTestId("git-provider-fake")).toContainText("Connected as e2euser");
 
   // The page never holds the token: the list says connected and nothing else about the account.
   const list = await api(page, "GET", "/git/providers");
@@ -78,7 +92,7 @@ test("connect through the page", async ({ page }) => {
 
   // Disconnect asks first.
   await page.getByTestId("git-disconnect").click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByTestId("git-disconnect-confirm")).toBeVisible();
   await page.getByTestId("git-disconnect-confirm").click();
   await expect(page.getByTestId("git-provider-fake")).toContainText("Not connected");
 });
@@ -120,13 +134,14 @@ test("the approval page approves only after a click", async ({ page }) => {
   await page.goto(`https://ide.e2e.test/?session=${name}&approveRepo=${encodeURIComponent(OTHER_REPO)}&access=read`);
   await expect(page.getByRole("heading", { name: "Allow Git access for a session?" })).toBeVisible();
   await expect(page.getByTestId("approve-repository")).toHaveText(`https://${FAKE}/course/other`);
-  await expect(page.getByTestId("approve-access")).toHaveText("Read (clone and fetch)");
+  // The deployment allows write, so an approval grants read and write whatever the link says.
+  await expect(page.getByTestId("approve-access")).toHaveText("Read and write (clone, fetch and push)");
   await expect(page.getByText("Only allow this if you just ran a Git command")).toBeVisible();
   // Opening the link approved nothing.
   expect(await approved()).toEqual([]);
 
   await page.getByTestId("approve-allow").click();
-  await expect(page.getByText("Repeat the Git command in your IDE.")).toBeVisible();
+  await expect(page.getByText("Approved. You can go back to the IDE and repeat the Git command.")).toBeVisible();
   expect((await approved()).map((a) => a.repository)).toEqual([`https://${FAKE}/course/other`]);
 
   await page.getByTestId("approve-remove").click();

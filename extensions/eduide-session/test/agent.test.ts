@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { AgentClient, type LocalSession, type Notice } from "../src/agent";
+import { AgentClient, approveTarget, type LocalSession, type Notice } from "../src/agent";
 
 function fakeAgent() {
   let session: LocalSession = { version: 0, claimed: false };
@@ -122,6 +122,20 @@ test("notices shown once, polls use latest version", async () => {
   await done();
 });
 
+test("git-approval notices keep their link and are shown once per link", async () => {
+  const { agent, notices, done } = await setup();
+  const a: Notice = { kind: "git-approval", message: "Approve access to https://h/o/a for this session?", url: "https://ide.test/?session=s&approveRepo=a" };
+  const b: Notice = { ...a, url: "https://ide.test/?session=s&approveRepo=b" };
+  agent.set({ version: 1, claimed: true, data: {}, notices: [a] });
+  await until(() => notices.length === 1);
+  agent.set({ version: 2, claimed: true, data: {}, notices: [a, b] });
+  await until(() => notices.length === 2);
+  agent.set({ version: 3, claimed: true, data: {}, notices: [a, b] });
+  await until(() => agent.queries.some((q) => q.startsWith("/v1/session?after=3")));
+  assert.deepEqual(notices.map((x) => x.url), [a.url, b.url]);
+  await done();
+});
+
 test("a notice with an end time is not shown again after a reload", async () => {
   const mem = new Map<string, unknown>();
   const store = {
@@ -209,5 +223,23 @@ test("first-input is sent with the first heartbeat only", async () => {
   await new Promise((r) => setTimeout(r, 50));
   assert.equal(agent.milestones.length, 1);
   assert.equal((agent.milestones[0] as { name: string }).name, "first-input");
+  await done();
+});
+
+test("the Approve button opens only an http(s) link of a git-approval notice", () => {
+  const n = (url?: string, kind: Notice["kind"] = "git-approval"): Notice => ({ kind, message: "m", url });
+  assert.equal(approveTarget(n("https://ide.test/?a=1")), "https://ide.test/?a=1");
+  assert.equal(approveTarget(n("http://localhost:3000/?a=1")), "http://localhost:3000/?a=1");
+  for (const bad of ["javascript:alert(1)", "file:///etc/passwd", "vscode://x/y", "//ide.test/x", "ide.test", ""]) {
+    assert.equal(approveTarget(n(bad)), undefined, bad);
+  }
+  assert.equal(approveTarget(n(undefined)), undefined);
+  assert.equal(approveTarget(n("https://ide.test/", "info")), undefined);
+});
+
+test("the poll asks for approval notices", async () => {
+  const { agent, done } = await setup();
+  await until(() => agent.queries.length > 0);
+  assert.match(agent.queries[0], /[?&]approvals=1(&|$)/);
   await done();
 });

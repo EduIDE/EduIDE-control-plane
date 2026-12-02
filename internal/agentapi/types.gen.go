@@ -9,6 +9,7 @@ import (
 
 // Defines values for NoticeKind.
 const (
+	GitApproval NoticeKind = "git-approval"
 	IdleWarning NoticeKind = "idle-warning"
 	Info        NoticeKind = "info"
 	MaxWarning  NoticeKind = "max-warning"
@@ -17,11 +18,31 @@ const (
 // Valid indicates whether the value is a known member of the NoticeKind enum.
 func (e NoticeKind) Valid() bool {
 	switch e {
+	case GitApproval:
+		return true
 	case IdleWarning:
 		return true
 	case Info:
 		return true
 	case MaxWarning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSessionParamsApprovals.
+const (
+	N0 GetSessionParamsApprovals = 0
+	N1 GetSessionParamsApprovals = 1
+)
+
+// Valid indicates whether the value is a known member of the GetSessionParamsApprovals enum.
+func (e GetSessionParamsApprovals) Valid() bool {
+	switch e {
+	case N0:
+		return true
+	case N1:
 		return true
 	default:
 		return false
@@ -68,6 +89,9 @@ type Notice struct {
 	At      *time.Time `json:"at,omitempty"`
 	Kind    NoticeKind `json:"kind"`
 	Message string     `json:"message"`
+
+	// Url Only with `git-approval`: the landing page link that approves the repository. The extension shows it as a button that opens the link in the browser.
+	Url *string `json:"url,omitempty"`
 }
 
 // NoticeKind defines model for Notice.Kind.
@@ -97,7 +121,13 @@ type Status struct {
 type GetSessionParams struct {
 	After   *int `form:"after,omitempty" json:"after,omitempty"`
 	Timeout *int `form:"timeout,omitempty" json:"timeout,omitempty"`
+
+	// Approvals With `1` the answer includes `git-approval` notices. Only `eduide-session` 0.3.0 and later sends it: an older extension shows every notice that is not `info` as an idle warning.
+	Approvals *GetSessionParamsApprovals `form:"approvals,omitempty" json:"approvals,omitempty"`
 }
+
+// GetSessionParamsApprovals defines parameters for GetSession.
+type GetSessionParamsApprovals int
 
 // ClaimJSONRequestBody defines body for Claim for application/json ContentType.
 type ClaimJSONRequestBody = ClaimRequest

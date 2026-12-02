@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -239,5 +240,41 @@ func TestAuthorizeRefusesAnotherRedirectURI(t *testing.T) {
 		if want == http.StatusFound && !strings.HasPrefix(resp.Header.Get("Location"), "https://landing.test/git/callback?") {
 			t.Errorf("Location %q", resp.Header.Get("Location"))
 		}
+	}
+}
+
+func TestRepositoryListingInBothShapes(t *testing.T) {
+	f := newFixture(t)
+	f.exchange(t, f.authorize(t, "v"), "v")
+	list := func(path, token string) (int, []map[string]any) {
+		req, _ := http.NewRequest("GET", f.srv.URL+path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := f.client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		var out []map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+	access := f.s.issued.Access[0]
+
+	if status, _ := list("/api/v4/projects", "nope"); status != 401 {
+		t.Errorf("without a valid token: %d", status)
+	}
+	status, all := list("/api/v4/projects?search=", access)
+	if status != 200 || len(all) != 3 || all[0]["path_with_namespace"] != "course/ex1" || all[2]["path_with_namespace"] != "open/public" || all[2]["visibility"] != "public" || all[0]["visibility"] != "private" {
+		t.Fatalf("gitlab shape: %d %v", status, all)
+	}
+	if _, one := list("/api/v4/projects?search=OTHER", access); len(one) != 1 || one[0]["path_with_namespace"] != "course/other" {
+		t.Errorf("search: %v", one)
+	}
+	status, gh := list("/user/repos?page=1", access)
+	if status != 200 || len(gh) != 3 || gh[2]["full_name"] != "open/public" || gh[2]["private"] != false || gh[0]["pushed_at"] == "" {
+		t.Fatalf("github shape: %d %v", status, gh)
+	}
+	if _, page2 := list("/user/repos?page=2", access); len(page2) != 0 {
+		t.Errorf("page 2: %v", page2)
 	}
 }

@@ -316,6 +316,16 @@ func (m *Manager) expiring(rec Record) bool {
 // Token returns the account with a usable access token and counts as a use. An expiring token is refreshed first.
 // A refresh that fails with invalid_grant means the user revoked the grant at the host: the account is deleted.
 func (m *Manager) Token(ctx context.Context, owner, provider string) (Record, error) {
+	return m.token(ctx, owner, provider, true)
+}
+
+// TokenWithoutUse is Token for a call that is no use of the account in the sense of inactivityExpiry, such as the
+// repository list of the landing page. A refresh it has to do still counts, because it keeps the account alive.
+func (m *Manager) TokenWithoutUse(ctx context.Context, owner, provider string) (Record, error) {
+	return m.token(ctx, owner, provider, false)
+}
+
+func (m *Manager) token(ctx context.Context, owner, provider string, use bool) (Record, error) {
 	e, ok := m.providers[provider]
 	if !ok {
 		return Record{}, ErrNotConnected
@@ -328,7 +338,9 @@ func (m *Manager) Token(ctx context.Context, owner, provider string) (Record, er
 			return Record{}, err
 		}
 		if !m.expiring(rec) || rec.RefreshToken == "" {
-			m.touch(ctx, sec)
+			if use {
+				m.touch(ctx, sec)
+			}
 			return rec, nil
 		}
 		locked, err := m.lock(ctx, sec)

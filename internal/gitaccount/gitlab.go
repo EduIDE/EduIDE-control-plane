@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // gitlab is a GitLab OAuth application. Access tokens expire and every refresh rotates the refresh token.
@@ -56,4 +57,21 @@ func (g *gitlab) Revoke(ctx context.Context, t Token) error {
 		return providerError("revoke", status, "")
 	}
 	return nil
+}
+
+func (g *gitlab) Repositories(ctx context.Context, accessToken, query string) ([]Repository, error) {
+	var l []struct {
+		Path       string    `json:"path_with_namespace"`
+		Visibility string    `json:"visibility"`
+		Activity   time.Time `json:"last_activity_at"`
+	}
+	q := url.Values{"membership": {"true"}, "order_by": {"last_activity_at"}, "sort": {"desc"}, "simple": {"true"}, "search_namespaces": {"true"}, "per_page": {"100"}, "search": {query}}
+	if err := g.getJSON(ctx, "repositories", g.ep.API+"/projects?"+q.Encode(), accessToken, &l); err != nil {
+		return nil, err
+	}
+	out := make([]Repository, 0, len(l))
+	for _, r := range l {
+		out = append(out, Repository{FullName: r.Path, URL: "https://" + g.cfg.Host + "/" + r.Path, Private: r.Visibility != "public", UpdatedAt: r.Activity})
+	}
+	return usable(out), nil
 }

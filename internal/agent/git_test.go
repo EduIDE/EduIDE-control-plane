@@ -3,6 +3,8 @@ package agent
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -12,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EduIDE/EduIDE-control-plane/internal/agentapi"
 	"github.com/EduIDE/EduIDE-control-plane/internal/gitapi"
 )
 
@@ -209,5 +212,163 @@ func TestGitPostsStreamWholeAnswers(t *testing.T) {
 				t.Error("GET got Connection: close")
 			}
 		})
+	}
+}
+
+func TestApprovalHeaderBecomesOneNoticePerLink(t *testing.T) {
+	landing := "https://ide.example.org"
+	link := gitapi.ApproveURL(landing, "s1", "github.com", "o/second", "write")
+	other := gitapi.ApproveURL(landing, "s1", "github.com", "o/third", "write")
+	var send string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(gitapi.ApproveHeader, send)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer up.Close()
+	a := gitAgent(t, up.URL, true)
+	get := func(l string) *httptest.ResponseRecorder {
+		send = l
+		return do(t, a.LocalHandler(), "GET", "/git/github.com/o/second.git/info/refs?service=git-upload-pack", "", nil)
+	}
+	notices := func() []string {
+		s, _ := a.snapshot(true)
+		var out []string
+		for _, n := range deref(s.Notices) {
+			if n.Kind == agentapi.GitApproval {
+				out = append(out, *n.Url+" | "+n.Message)
+			}
+		}
+		return out
+	}
+
+	if rec := get(link); rec.Header().Get(gitapi.ApproveHeader) != "" {
+		t.Error("the header reaches git")
+	}
+	get(link)
+	get(link)
+	if got := notices(); len(got) != 1 || !strings.HasPrefix(got[0], link+" | ") || !strings.Contains(got[0], "Allow this session to read and push to https://github.com/o/second?") {
+		t.Fatalf("one notice per link: %q", got)
+	}
+	get(other)
+	if len(notices()) != 2 {
+		t.Errorf("another repository: %q", notices())
+	}
+	for _, bad := range []string{"", "https://evil.example.org/?session=s1", "https://ide.example.org.evil.test/?x=1", "javascript:alert(1)", "/relative", "https://ide.example.org/" + strings.Repeat("a", 900)} {
+		get(bad)
+	}
+	if len(notices()) != 2 {
+		t.Errorf("a foreign link was queued: %q", notices())
+	}
+}
+
+func TestNotifyRefusesGitApproval(t *testing.T) {
+	a := gitAgent(t, "", true)
+	rec := do(t, a.ControlHandler(), "POST", "/v1/notify", `{"kind":"git-approval","message":"x","url":"https://evil.example.org"}`, bearer)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("%d", rec.Code)
+	}
+}
+
+func deref[T any](p *[]T) []T {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+// The notice says what the link grants.
+func TestApprovalNoticeSaysWhatIsGranted(t *testing.T) {
+	if got := approvalText("read", "https://h/o/r"); got != "Allow this session to read https://h/o/r?" {
+		t.Error(got)
+	}
+	for _, access := range []string{"write", "", "other"} {
+		if got := approvalText(access, "https://h/o/r"); got != "Allow this session to read and push to https://h/o/r?" {
+			t.Errorf("%q: %s", access, got)
+		}
+	}
+}
+
+func approvalAgent(t *testing.T) (*Agent, func(repo string)) {
+	t.Helper()
+	var send string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(gitapi.ApproveHeader, send)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	t.Cleanup(up.Close)
+	a := gitAgent(t, up.URL, true)
+	return a, func(repo string) {
+		send = gitapi.ApproveURL("https://ide.example.org", "s1", "github.com", repo, "write")
+		do(t, a.LocalHandler(), "GET", "/git/github.com/o/x.git/info/refs?service=git-upload-pack", "", nil)
+	}
+}
+
+func kinds(a *Agent) (n map[agentapi.NoticeKind]int) {
+	n = map[agentapi.NoticeKind]int{}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, x := range a.notices {
+		n[x.Kind]++
+	}
+	return n
+}
+
+func TestApprovalNoticesAreBoundedAndNeverEvictOthers(t *testing.T) {
+	a, refuse := approvalAgent(t)
+	for i := range 3 {
+		do(t, a.ControlHandler(), "POST", "/v1/notify", fmt.Sprintf(`{"kind":"info","message":"i%d"}`, i), bearer)
+	}
+	for i := range 20 {
+		refuse(fmt.Sprintf("o/r%d", i))
+	}
+	if got := kinds(a); got[agentapi.GitApproval] != maxApprovalNotices || got[agentapi.Info] != 3 {
+		t.Fatalf("%v", got)
+	}
+
+	// A full ring of other notices takes no approval, and approvals do not push anything out.
+	b, refuseB := approvalAgent(t)
+	for i := range maxNotices {
+		do(t, b.ControlHandler(), "POST", "/v1/notify", fmt.Sprintf(`{"kind":"info","message":"i%d"}`, i), bearer)
+	}
+	refuseB("o/r")
+	if got := kinds(b); got[agentapi.GitApproval] != 0 || got[agentapi.Info] != maxNotices {
+		t.Fatalf("%v", got)
+	}
+
+	// With room for only one more, an approval replaces an older approval, not another kind.
+	c, refuseC := approvalAgent(t)
+	refuseC("o/a")
+	for i := range maxNotices - 1 {
+		do(t, c.ControlHandler(), "POST", "/v1/notify", fmt.Sprintf(`{"kind":"info","message":"i%d"}`, i), bearer)
+	}
+	refuseC("o/b")
+	if got := kinds(c); got[agentapi.GitApproval] != 1 || got[agentapi.Info] != maxNotices-1 {
+		t.Fatalf("%v", got)
+	}
+}
+
+// An extension older than 0.3.0 would show an approval notice as an idle warning.
+func TestApprovalNoticesOnlyForCallersThatAskForThem(t *testing.T) {
+	a, refuse := approvalAgent(t)
+	refuse("o/r")
+	do(t, a.ControlHandler(), "POST", "/v1/notify", `{"kind":"info","message":"hi"}`, bearer)
+	count := func(query string) (approvals, all int) {
+		rec := do(t, a.LocalHandler(), "GET", "/v1/session?timeout=0"+query, "", nil)
+		var s agentapi.LocalSession
+		if err := json.Unmarshal(rec.Body.Bytes(), &s); err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range deref(s.Notices) {
+			if n.Kind == agentapi.GitApproval {
+				approvals++
+			}
+		}
+		return approvals, len(deref(s.Notices))
+	}
+	if ap, all := count(""); ap != 0 || all != 1 {
+		t.Errorf("without the parameter: %d approvals of %d", ap, all)
+	}
+	if ap, all := count("&approvals=1"); ap != 1 || all != 2 {
+		t.Errorf("with the parameter: %d approvals of %d", ap, all)
 	}
 }
