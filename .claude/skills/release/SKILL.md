@@ -8,6 +8,7 @@ description: Use when preparing a release of the control plane: one vX.Y.Z tag v
 Rules:
 - One tag `vX.Y.Z` versions everything: the images `ghcr.io/eduide/eduide-control-plane/{operator,service,authz,agent}`, the charts `eduide-control-plane-crds` and `eduide-control-plane`, the OpenAPI spec and the TypeScript client (U2, [ADR 0018](../../../docs/adr/0018-charts-oci.md)).
 - Ask before tagging, committing or pushing. Never force-push a tag.
+- A release candidate is the tag `vX.Y.Z-rc.N` on a commit of `main`: same workflows, images and charts `X.Y.Z-rc.N`, no changelog section, never on a production deployment ([docs/development/release.md](../../../docs/development/release.md)).
 - Changes since the last release must follow the additive rules: no breaking API or CRD change without an ADR and a new version.
 - Local cluster checks use an isolated `KUBECONFIG` (see run-e2e).
 
