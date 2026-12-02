@@ -151,7 +151,9 @@ A student who needs a second private repository, a fork to push to, or a push ta
 
 Defined in [internal/gitapi](../../internal/gitapi/gitapi.go), shared by service and git-proxy. It is not part of `api/openapi/v1.yaml`. The service serves it on its own listener `:8083`, only when providers are configured. The gateway never routes to it, and a NetworkPolicy lets only the git-proxy reach it.
 
-`POST /internal/v1/git/authorize` with the instance token as `Authorization: Bearer`.
+`POST /internal/v1/git/authorize` with the instance token as `Authorization: Bearer` and the proxy token in `X-EduIDE-Git-Proxy-Token`.
+
+The instance token alone is not enough: it sits as a plain header value in every session HTTPRoute (readable with `get httproutes`, also in the Envoy Gateway configuration), so any pod or account that reads routes would hold the key to the raw provider token of a session owner. The proxy token is a random secret that only the service and the git-proxy mount. The chart generates it (Secret `<release>-git-proxy-token`, key `token`, kept across upgrades like the account key; `gitAccounts.proxyToken.secretName` uses an own one). Both sides read the file on every call, so a rotated Secret needs no restart. The service compares it in constant time and answers `401` without it before it looks at the body or the instance token. It fails closed: with no file configured, an unreadable or empty file, every request is refused, and `gitAccounts.proxyTokenFile` is required with providers. A projected service account token with a TokenReview was considered; it needs a cluster scoped role, an API call and a cache, and the shared secret gives the same guarantee here (one caller, one callee) with less moving parts. The NetworkPolicy `service-internal` stays as the second line, and the chart refuses to render providers with `networkPolicy.enabled: false` unless `networkPolicy.allowDisabledWithGit` is set.
 
 ```json
 {"instance": "<instance id>", "host": "github.com", "repository": "owner/repo", "kind": "read"}
@@ -178,7 +180,7 @@ Defined in [internal/gitapi](../../internal/gitapi/gitapi.go), shared by service
 - Session pods may reach the `git-proxy` Service. This is a NetworkPolicy of its own with a pod selector. A NetworkPolicy only adds allowed paths and an `except` list of an ipBlock narrows that rule alone, so the rule holds on clusters that deny the pod CIDR in `sessionEgressDeny` or `sessionEgressExtraDeny`.
 - `git-proxy` accepts ingress only from session pods and from the monitoring namespace (metrics). Its egress is DNS, the internal port of the service and HTTPS to the internet without the private and link-local ranges (the deny list of session pods).
 - The internal port of the service accepts only `git-proxy` ([0019](0019-network-isolation.md)).
-- The git-proxy pod has no service account token and mounts no Secret.
+- The git-proxy pod has no service account token and mounts one Secret key only, the proxy token.
 
 ### Landing page and extension (built)
 
@@ -219,7 +221,14 @@ Unit tests cover each part (the limiter bounds, the token-first order, the expir
 | A crafted repository path (`.git` segment, `..`, encoded dots, double suffix) gets the credential for another path | One path rule for all components, the upstream path built from the authorised repository. |
 | A provider display name with control characters reaches the Git config of the pod | Sanitised before it becomes `GIT_USER`. |
 | Code in the pod reads the user's other private repositories | The credential is used for the session repository only; other repositories are read anonymously. |
-| Session pod calls the internal port of the service | Separate listener, NetworkPolicy allows only `git-proxy`, instance token required. |
+| Session pod or other pod calls the internal port of the service | Separate listener, NetworkPolicy allows only `git-proxy`, instance token and proxy token required (the proxy token is in no route and no pod but the two). The chart refuses providers with `networkPolicy.enabled: false` unless `networkPolicy.allowDisabledWithGit` acknowledges it. |
+| The instance token is read from an HTTPRoute (`get httproutes`, Envoy configuration) | It buys nothing at the authorize listener alone (proxy token needed). It still lets a caller that reaches `git-proxy:8080` use the credential of that session for the session repository, so the NetworkPolicy `git-proxy` (session pods and monitoring only) is the control; do not run Git accounts without enforced NetworkPolicies. |
+| Sniffing of the pod network | The instance token (agent to git-proxy), the proxy token (git-proxy to service) and the provider token (authorize answer) travel over plain HTTP inside the cluster. The design assumes an encrypted or trusted pod network. |
+| Compromised service reads or rewrites other Secrets | The service Role has `list`, `update` and `patch` on all Secrets of its namespace (token Secret names are hashed, so the rule cannot name them). A compromise of the internet facing API reads OIDC client secret, user salt and launch data in one call. Accepted cost; run the release in a namespace of its own. |
+| One private CA signs for another provider host | git-proxy has one CA pool for all provider hosts: the CA of a self-hosted GitLab can also sign `github.com` on the upstream connection. Only add CAs you trust for every provider. |
+| Limits are bypassed by more replicas or by the pod itself | The per-IP and per-instance limits live in each git-proxy replica (two replicas double them), and the agent route `/git/` has no cap of its own; the damage stays in the own pod (agent memory). |
+| Inactivity expiry is read as "no session used it" | A preflight counts as a use, because it asks for the token of the host (`TokenForHost` touches the account). The expiry is "unused for this long", not "no session ran". |
+| A persistent workspace carries planted code into a session on another repository | A start link selects the workspace by owner, template and source (`w-` hash of `GIT_URI`), so another repository never reuses it. The explicit `workspace` field of the launch API (the "open" button of the workspace list) attaches any workspace of the same owner and template, whatever its repository; the credential rule then follows the `GIT_URI` of that launch. Code from an untrusted repository in a kept workspace can therefore run in a later session with the credential of that session's repository. Do not open a workspace that held untrusted code in a session of a private repository. |
 | Proxy as an open relay or for SSRF | Only provider hosts from the config, only three Git paths, HTTPS only, no redirects followed, egress without private ranges. |
 | Launch data leak | Tokens are not launch data and are not in CR specs, logs, traces, metrics or status (G18 holds). |
 

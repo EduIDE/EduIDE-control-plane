@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -29,6 +31,7 @@ import (
 const (
 	ns          = "eduide"
 	instanceTok = "instance-token-1"
+	proxyTok    = "proxy-token-1"
 	ghToken     = "gho_upstream_secret_token"
 	glToken     = "glpat_upstream_secret_token"
 )
@@ -94,7 +97,11 @@ func newRig(t *testing.T, sessions ...v1alpha1.IDESession) *rig {
 	mk("data-alice", map[string]string{"GIT_URI": "https://x:vcs-token@github.com/Owner/Repo.git"})
 	mk("data-alice-gitlab", map[string]string{"GIT_URI": "https://gitlab.example.org/group/sub/proj"})
 	mk("data-nogit", map[string]string{"OTHER": "x"})
-	return &rig{k: k, h: &Handler{Sessions: fakeSessions(sessions), Secrets: k, Accounts: m, Namespace: ns, LandingURL: "https://ide.example.org", Salt: []byte("salt")}}
+	proxyTokenFile := filepath.Join(t.TempDir(), "proxy-token")
+	if err := os.WriteFile(proxyTokenFile, []byte(proxyTok+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return &rig{k: k, h: &Handler{Sessions: fakeSessions(sessions), Secrets: k, Accounts: m, Namespace: ns, ProxyTokenFile: proxyTokenFile, LandingURL: "https://ide.example.org", Salt: []byte("salt")}}
 }
 
 func (r *rig) call(token string, req gitapi.AuthorizeRequest) (int, gitapi.AuthorizeResponse, string) {
@@ -103,6 +110,7 @@ func (r *rig) call(token string, req gitapi.AuthorizeRequest) (int, gitapi.Autho
 	if token != "" {
 		hr.Header.Set("Authorization", "Bearer "+token)
 	}
+	hr.Header.Set(gitapi.ProxyTokenHeader, proxyTok)
 	rec := httptest.NewRecorder()
 	r.h.ServeHTTP(rec, hr)
 	var out gitapi.AuthorizeResponse
@@ -373,6 +381,47 @@ func TestTokenCacheAndLimitersAreBounded(t *testing.T) {
 	}
 	if len(r.h.tokens) > maxTracked || len(r.h.limiters) > maxTracked {
 		t.Errorf("%d tokens, %d limiters", len(r.h.tokens), len(r.h.limiters))
+	}
+}
+
+func TestAuthorizeNeedsTheProxyToken(t *testing.T) {
+	r := newRig(t, session("s", "alice", "inst1", "data-alice", v1alpha1.SessionReady))
+	body, _ := json.Marshal(gitapi.AuthorizeRequest{Instance: "inst1", Host: "github.com", Repository: "o/r", Kind: "read"})
+	call := func(proxyToken string) int {
+		hr := httptest.NewRequest(http.MethodPost, gitapi.AuthorizePath, bytes.NewReader(body))
+		hr.Header.Set("Authorization", "Bearer "+instanceTok)
+		if proxyToken != "" {
+			hr.Header.Set(gitapi.ProxyTokenHeader, proxyToken)
+		}
+		rec := httptest.NewRecorder()
+		r.h.ServeHTTP(rec, hr)
+		return rec.Code
+	}
+	if c := call(proxyTok); c != http.StatusOK {
+		t.Errorf("valid: %d", c)
+	}
+	if c := call(""); c != http.StatusForbidden {
+		t.Errorf("missing: %d", c)
+	}
+	if c := call(proxyTok + "x"); c != http.StatusForbidden {
+		t.Errorf("wrong: %d", c)
+	}
+	if c := call(instanceTok); c != http.StatusForbidden {
+		t.Errorf("the instance token is not the proxy token: %d", c)
+	}
+	// Fail closed: no secret configured, empty file, file gone.
+	empty := filepath.Join(t.TempDir(), "empty")
+	if err := os.WriteFile(empty, []byte("\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, file := range map[string]string{"not configured": "", "empty": empty, "missing": filepath.Join(t.TempDir(), "none")} {
+		r.h.ProxyTokenFile = file
+		if c := call(proxyTok); c != http.StatusForbidden {
+			t.Errorf("%s: %d", name, c)
+		}
+		if c := call(""); c != http.StatusForbidden {
+			t.Errorf("%s, no header: %d", name, c)
+		}
 	}
 }
 

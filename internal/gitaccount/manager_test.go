@@ -563,3 +563,15 @@ func TestDisconnectRetriesAfterAConflict(t *testing.T) {
 		t.Error("the account stays")
 	}
 }
+
+func TestLockOutlastsRefresh(t *testing.T) {
+	var backoff time.Duration
+	step := storeBackoff.Duration
+	for range storeBackoff.Steps {
+		backoff += time.Duration(float64(step) * (1 + storeBackoff.Jitter)) // jitter is per step, not cumulative
+		step = time.Duration(float64(step) * storeBackoff.Factor)
+	}
+	if defaultLockTTL <= refreshTimeout+backoff {
+		t.Errorf("lock TTL %s does not outlast refresh timeout %s plus store backoff %s", defaultLockTTL, refreshTimeout, backoff)
+	}
+}

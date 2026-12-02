@@ -14,6 +14,9 @@ const (
 	AuthorizePath = "/internal/v1/git/authorize"
 	// InstanceHeader carries the instance name from the agent to the git-proxy.
 	InstanceHeader = "X-EduIDE-Instance"
+	// ProxyTokenHeader carries the secret only the git-proxy holds, from the git-proxy to the internal listener. The
+	// instance token alone is not enough there: it is readable in the HTTPRoute of the session.
+	ProxyTokenHeader = "X-EduIDE-Git-Proxy-Token" // #nosec G101 -- a header name, not a credential
 )
 
 // Kind of a Git request.

@@ -34,7 +34,13 @@ const (
 	refreshSkew = time.Minute
 	// refreshTimeout bounds the provider call and the store of a refresh together.
 	refreshTimeout = 45 * time.Second
+	// defaultLockTTL must outlast refreshTimeout plus the retries of store (TestLockOutlastsRefresh): a replica that
+	// takes over a live lock presents the same refresh token again, and GitLab then revokes the whole token family.
+	defaultLockTTL = 90 * time.Second
 )
+
+// storeBackoff paces the retries of store.
+var storeBackoff = wait.Backoff{Steps: 6, Duration: 200 * time.Millisecond, Factor: 2, Jitter: 0.1}
 
 // ErrNotConnected means the user has no account for the provider (or it was revoked at the host).
 var ErrNotConnected = errors.New("git account not connected")
@@ -81,7 +87,7 @@ type Manager struct {
 }
 
 func NewManager(c client.Client, ns string, keys *Keys, entries []Entry) *Manager {
-	m := &Manager{c: c, ns: ns, keys: keys, providers: map[string]Entry{}, now: time.Now, poll: 200 * time.Millisecond, lockTTL: 30 * time.Second}
+	m := &Manager{c: c, ns: ns, keys: keys, providers: map[string]Entry{}, now: time.Now, poll: 200 * time.Millisecond, lockTTL: defaultLockTTL}
 	for _, e := range entries {
 		m.providers[e.Config.Name] = e
 		m.order = append(m.order, e.Config.Name)
@@ -409,8 +415,7 @@ func (m *Manager) refresh(ctx context.Context, e Entry, sec *corev1.Secret, rec 
 // It stores even when our lock was taken over meanwhile, because the provider issued this token last, and it
 // leaves a lock that is not ours alone.
 func (m *Manager) store(ctx context.Context, e Entry, name string, rec Record, mine string) error {
-	backoff := wait.Backoff{Steps: 6, Duration: 200 * time.Millisecond, Factor: 2, Jitter: 0.1}
-	err := retry.OnError(backoff, func(err error) bool { return !apierrors.IsNotFound(err) }, func() error {
+	err := retry.OnError(storeBackoff, func(err error) bool { return !apierrors.IsNotFound(err) }, func() error {
 		cur := &corev1.Secret{}
 		if err := m.c.Get(ctx, types.NamespacedName{Namespace: m.ns, Name: name}, cur); err != nil {
 			return err

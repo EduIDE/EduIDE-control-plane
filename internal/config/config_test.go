@@ -130,7 +130,7 @@ func TestGitAccounts(t *testing.T) {
 		return "{name: " + name + ", type: " + typ + ", host: " + host + ", clientID: cid, clientSecretFile: /s/" + name + "}"
 	}
 	with := func(keyFile string, provs ...string) string {
-		return minimal + "gitAccounts:\n  encryptionKeyFile: " + keyFile + "\n  providers: [" + strings.Join(provs, ", ") + "]\n"
+		return minimal + "gitAccounts:\n  proxyTokenFile: /p\n  encryptionKeyFile: " + keyFile + "\n  providers: [" + strings.Join(provs, ", ") + "]\n"
 	}
 	c, err := Parse([]byte(with("/k", prov("gh", "github", "github.com"), prov("gl", "gitlab", "gitlab.example.org"))))
 	if err != nil {
@@ -157,6 +157,7 @@ func TestGitAccounts(t *testing.T) {
 		"host with path":   {with("/k", prov("a", "gitlab", "gl.example.org/x")), "bare host"},
 		"bad name":         {with("/k", prov("A_b", "github", "github.com")), "DNS label"},
 		"no key":           {with("", prov("a", "github", "github.com")), "encryptionKeyFile"},
+		"no proxy token":   {strings.Replace(with("/k", prov("a", "github", "github.com")), "  proxyTokenFile: /p\n", "", 1), "proxyTokenFile"},
 		"no secret file":   {with("/k", "{name: a, type: github, host: github.com, clientID: c}"), "clientSecretFile"},
 		"bad proxy url":    {with("/k", prov("a", "github", "github.com")) + "  proxyURL: gp:8080\n", "proxyURL"},
 		"negative expiry":  {with("/k", "{name: a, type: github, host: github.com, clientID: c, clientSecretFile: /s, inactivityExpiry: -1h}"), "inactivityExpiry"},
@@ -168,7 +169,7 @@ func TestGitAccounts(t *testing.T) {
 }
 
 func TestGitApproval(t *testing.T) {
-	base := minimal + "gitAccounts:\n  encryptionKeyFile: /k\n  providers: [{name: a, type: github, host: github.com, clientID: c, clientSecretFile: /s, caFile: /ca.pem}]\n"
+	base := minimal + "gitAccounts:\n  proxyTokenFile: /p\n  encryptionKeyFile: /k\n  providers: [{name: a, type: github, host: github.com, clientID: c, clientSecretFile: /s, caFile: /ca.pem}]\n"
 	c, err := Parse([]byte(base))
 	if err != nil {
 		t.Fatal(err)

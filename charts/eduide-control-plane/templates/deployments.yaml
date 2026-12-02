@@ -96,7 +96,7 @@ spec:
           {{- else }}
           {{- include "ecp.mounts" $ | nindent 10 }}
           {{- end }}
-          {{- if and (eq $c.name "service") (include "ecp.gitEnabled" $) }}
+          {{- if and (or (eq $c.name "service") (eq $c.name "git-proxy")) (include "ecp.gitEnabled" $) }}
           - {name: git-accounts, mountPath: /etc/eduide/git-accounts, readOnly: true}
           {{- end }}
           {{- /* CA bundles of Git hosts with a private CA: public certificates, read by the service and the git-proxy. */}}
@@ -113,11 +113,15 @@ spec:
         {{- else }}
         {{- include "ecp.volumes" $ | nindent 8 }}
         {{- end }}
-        {{- /* Only the service reads the Git account key and the OAuth client secrets. */}}
-        {{- if and (eq $c.name "service") (include "ecp.gitEnabled" $) }}
+        {{- /* Only the service reads the Git account key and the OAuth client secrets. The git-proxy gets the proxy token only. */}}
+        {{- if and (or (eq $c.name "service") (eq $c.name "git-proxy")) (include "ecp.gitEnabled" $) }}
         - name: git-accounts
           projected:
             sources:
+            - secret:
+                name: {{ include "ecp.gitProxyTokenSecret" $ }}
+                items: [{key: token, path: proxy-token}]
+            {{- if eq $c.name "service" }}
             - secret:
                 name: {{ include "ecp.gitKeySecret" $ }}
                 items: [{key: key, path: encryption-key}]
@@ -125,6 +129,7 @@ spec:
             - secret:
                 name: {{ $p.clientSecretRef.name }}
                 items: [{key: {{ $p.clientSecretRef.key | quote }}, path: {{ printf "client-secret-%s" $p.name }}}]
+            {{- end }}
             {{- end }}
         {{- end }}
         {{- if and (or (eq $c.name "service") (eq $c.name "git-proxy")) (include "ecp.gitCA" $) }}

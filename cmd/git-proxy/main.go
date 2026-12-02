@@ -54,7 +54,7 @@ func run(cfgPath string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	az := &gitproxy.ServiceClient{URL: g.InternalURL, HTTP: &http.Client{Timeout: 10 * time.Second}}
+	az := &gitproxy.ServiceClient{URL: g.InternalURL, HTTP: &http.Client{Timeout: 10 * time.Second}, TokenFile: g.ProxyTokenFile}
 	var cas []string
 	for _, p := range g.Providers {
 		cas = append(cas, p.CAFile)

@@ -11,6 +11,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -43,6 +44,9 @@ type Authorizer interface {
 type ServiceClient struct {
 	URL  string // base URL, for example http://eduide-service:8083
 	HTTP *http.Client
+	// TokenFile holds the secret that proves the git-proxy to the service. It is read on every call, so a rotated
+	// Secret takes effect without a restart. Without it the service refuses the call.
+	TokenFile string
 	// wait is the pause before the retry; zero takes retryWait. Tests shorten it.
 	wait time.Duration
 }
@@ -71,6 +75,13 @@ func (c *ServiceClient) authorizeOnce(ctx context.Context, token string, req git
 		return gitapi.AuthorizeResponse{}, err
 	}
 	hr.Header.Set("Authorization", "Bearer "+token)
+	if c.TokenFile != "" {
+		secret, err := os.ReadFile(c.TokenFile)
+		if err != nil || len(bytes.TrimSpace(secret)) == 0 {
+			return gitapi.AuthorizeResponse{}, errors.New("authorize call: the git-proxy token cannot be read")
+		}
+		hr.Header.Set(gitapi.ProxyTokenHeader, string(bytes.TrimSpace(secret)))
+	}
 	hr.Header.Set("Content-Type", "application/json")
 	resp, err := c.HTTP.Do(hr)
 	if err != nil {

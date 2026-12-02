@@ -39,6 +39,10 @@ app.kubernetes.io/component: {{ .component }}
 {{ .Values.gitAccounts.encryptionKey.secretName | default (printf "%s-git-accounts-key" (include "ecp.fullname" .)) }}
 {{- end }}
 
+{{- define "ecp.gitProxyTokenSecret" -}}
+{{ .Values.gitAccounts.proxyToken.secretName | default (printf "%s-git-proxy-token" (include "ecp.fullname" .)) }}
+{{- end }}
+
 {{- define "ecp.podSecurityContext" -}}
 runAsNonRoot: true
 seccompProfile:
@@ -68,7 +72,7 @@ seccompProfile:
 {{- if and (not $c.agent.imagePullPolicy) (ne (.Values.image.pullPolicy | default "IfNotPresent") "IfNotPresent") }}{{ $_ := set $c.agent "imagePullPolicy" .Values.image.pullPolicy }}{{ end -}}
 {{- $_ := set $c "telemetry" (mergeOverwrite (dict) ($c.telemetry | default dict) (dict "userSaltFile" "/etc/eduide/secrets/user-salt")) -}}
 {{- if include "ecp.gitEnabled" . -}}
-{{- /* The client secrets and the key are files of a projected volume in the service pod; the config names the paths only. */ -}}
+{{- /* The client secrets and the key are files of a projected volume in the service pod, the proxy token also one in the git-proxy pod; the config names the paths only. */ -}}
 {{- $provs := list -}}
 {{- range $p := $c.gitAccounts.providers -}}
 {{- $q := omit $p "clientSecretRef" "caConfigMapRef" -}}
@@ -77,7 +81,7 @@ seccompProfile:
 {{- $provs = append $provs $q -}}
 {{- end -}}
 {{- $full := include "ecp.fullname" . -}}
-{{- $_ := set $c "gitAccounts" (dict "providers" $provs "approval" ($c.gitAccounts.approval | default dict) "encryptionKeyFile" "/etc/eduide/git-accounts/encryption-key"
+{{- $_ := set $c "gitAccounts" (dict "providers" $provs "approval" ($c.gitAccounts.approval | default dict) "encryptionKeyFile" "/etc/eduide/git-accounts/encryption-key" "proxyTokenFile" "/etc/eduide/git-accounts/proxy-token"
   "proxyURL" (printf "http://%s-git-proxy.%s.svc:8080" $full .Release.Namespace)
   "internalURL" (printf "http://%s-service.%s.svc:8083" $full .Release.Namespace)) -}}
 {{- else -}}

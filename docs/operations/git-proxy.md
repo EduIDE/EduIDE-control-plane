@@ -44,7 +44,7 @@ Raise `gitProxy.resources.limits.memory` when a pod is killed for memory (`OOMKi
 
 | Metric | Meaning |
 |---|---|
-| `eduide_gitproxy_requests_total{provider,kind,result}` | `result`: `ok`, `denied` (the service said no), `upstream-denied` (provider answered 401, 403, 404 or a redirect), `upstream-error` (provider unreachable or 5xx), `unavailable` (the service did not answer) |
+| `eduide_gitproxy_requests_total{provider,kind,result}` | `result`: `ok`, `denied` (the service said no), `upstream-denied` (provider answered 401, 403, 404 or a redirect), `upstream-error` (provider unreachable or 5xx), `unavailable` (the service did not answer), `aborted` (the transfer was cut after the answer began: idle cut, client gone, provider reset) |
 | `eduide_gitproxy_bytes_total{provider,direction}` | `in` is client to provider (pushes), `out` is provider to client |
 | `eduide_gitproxy_upstream_seconds{provider,kind}` | Duration of a forwarded request |
 
@@ -88,7 +88,7 @@ Tokens and bodies are never logged.
 
 If a session can push to or read private repositories it should not, check in this order:
 
-1. `kubectl -n <ns> get networkpolicy`: `session-to-git-proxy`, `git-proxy` and `service-internal` exist. Without enforcement by the CNI, session pods could reach the service internal port directly. The instance token is still required there, but the rule is the second line of defence.
+1. `kubectl -n <ns> get networkpolicy`: `session-to-git-proxy`, `git-proxy` and `service-internal` exist, and the CNI enforces them. The instance token is visible in the HTTPRoute of each session, so the policies are the control for the git-proxy port (the chart refuses providers with `networkPolicy.enabled: false` unless `networkPolicy.allowDisabledWithGit` is set). The internal port of the service also needs the proxy token, which no route carries.
 2. The service log for `git authorize` errors. The decision lives in the service only (`internal/gitpolicy`), never in the git-proxy.
 3. The `GIT_URI` of the session launch data (the Secret `<session>-data`; list its key names only with `kubectl get secret <name> -o json | jq '.data | keys'`, never print the values). The push rule compares it with the pushed repository without credentials, host case-insensitive, without a trailing `.git`.
 4. Provider hosts in the config: a host that is no provider is refused (`unknown-host`).
@@ -115,6 +115,17 @@ A change, a disconnect or a removed approval takes effect within 5 seconds, beca
 Turn the feature off with `config.gitAccounts.approval.mode: off` (the credential is then used for the session repository only; stored approvals stop counting at once).
 Use `read` to allow approvals for reading only, which makes a push to another repository impossible.
 `config.gitAccounts.approval.maxPerSession` bounds the approvals of one session.
+
+## Security assumptions
+
+- The internal port of the service needs the instance token and the proxy token (Secret `<release>-git-proxy-token`, key `token`, mounted into the service and the git-proxy only; both read the file on each call). To rotate it, replace the Secret value; no restart is needed. The kubelet updates the two mounts independently within its sync period (up to a minute or two), and while they differ the service rejects the git-proxy with 403, which shows as `unavailable` (never cached). During a rolling upgrade, a new service with an old git-proxy refuses Git requests that miss the decision cache until the git-proxy has rolled; a new git-proxy with an old service works, because the old service ignores the extra header.
+- The instance token is visible in the HTTPRoutes of sessions. Run with enforced NetworkPolicies.
+- Instance token, proxy token and provider token travel over plain HTTP inside the cluster. Use an encrypted or trusted pod network.
+- The service can list, update and patch all Secrets of its namespace.
+- One CA pool serves all provider hosts of the git-proxy.
+- The limits (100 requests per second and client IP, 16 requests at a time per instance) are per git-proxy replica: with two replicas the effective limits double. The agent route `/git/` of a pod has no cap of its own.
+- A preflight counts as a use of the account for the inactivity expiry.
+- A persistent workspace opened with the explicit `workspace` field keeps its files whatever repository the new session has; the credential rule follows the repository of the session, not of the workspace.
 
 ## Provider changes
 

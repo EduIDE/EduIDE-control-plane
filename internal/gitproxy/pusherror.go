@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -30,19 +31,54 @@ const (
 // that still delivers every byte. It reads at most peekSize bytes and waits at most peekTimeout. Anything it cannot
 // read in time is formERR, a first command that does not fit is formStatus.
 //
+// The wait is a timer, not a read deadline: a failed read of the connection cancels the context of the request.
+// The peek goes on in the background after the timeout; the body reader waits for it, so no byte is read twice.
+//
 // It allocates its buffer, so the handler calls it only for a request that is authorised and holds a slot.
-func pushFormOf(r *http.Request, rc *http.ResponseController) pushForm {
+func pushFormOf(r *http.Request) pushForm {
 	peekBuffers.Add(1)
 	br := bufio.NewReaderSize(r.Body, peekSize)
+	if r.Header.Get("Content-Encoding") != "" { // git does not compress a push; do not guess
+		r.Body = struct {
+			io.Reader
+			io.Closer
+		}{br, r.Body}
+		return formERR
+	}
+	var mu sync.Mutex // held by the peek until it ends
+	mu.Lock()
 	r.Body = struct {
 		io.Reader
 		io.Closer
-	}{br, r.Body}
-	if r.Header.Get("Content-Encoding") != "" { // git does not compress a push; do not guess
+	}{lockedReader{&mu, br}, r.Body}
+	res := make(chan pushForm, 1)
+	go func() {
+		defer mu.Unlock()
+		res <- peekForm(br)
+	}()
+	timer := time.NewTimer(peekTimeout)
+	defer timer.Stop()
+	select {
+	case f := <-res:
+		return f
+	case <-timer.C:
 		return formERR
 	}
-	_ = rc.SetReadDeadline(time.Now().Add(peekTimeout))
-	defer func() { _ = rc.SetReadDeadline(time.Time{}) }()
+}
+
+// lockedReader reads once the peek has ended.
+type lockedReader struct {
+	mu *sync.Mutex
+	r  io.Reader
+}
+
+func (l lockedReader) Read(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.r.Read(p)
+}
+
+func peekForm(br *bufio.Reader) pushForm {
 	off := 0
 	for {
 		hdr, err := br.Peek(off + 4)

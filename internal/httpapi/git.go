@@ -37,6 +37,10 @@ func (s *Server) gitRedirectURI() string {
 }
 
 func (s *Server) ListGitProviders(w http.ResponseWriter, r *http.Request) {
+	if !s.allowGit("list", user(r).Owner) {
+		writeProblem(w, problem(CodeRateLimited, "too many calls, retry shortly"))
+		return
+	}
 	out := []GitProvider{}
 	if s.git != nil {
 		for _, p := range s.git.Providers() {
@@ -88,6 +92,10 @@ func (s *Server) DisconnectGitProvider(w http.ResponseWriter, r *http.Request, n
 	var e gitaccount.Entry
 	if !s.gitProvider(name, &e) {
 		writeProblem(w, problem(CodeNotFound, "no such git provider"))
+		return
+	}
+	if !s.allowGit("disconnect", user(r).Owner) {
+		writeProblem(w, problem(CodeRateLimited, "too many calls, retry shortly"))
 		return
 	}
 	if err := s.git.Disconnect(r.Context(), user(r).Owner, name); err != nil {

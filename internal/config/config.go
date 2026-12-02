@@ -58,6 +58,9 @@ type GitAccounts struct {
 	ProxyURL string `json:"proxyURL,omitempty"`
 	// Approval lets a user approve further repositories for the credential, per session, on the landing page.
 	Approval GitApproval `json:"approval,omitempty"`
+	// ProxyTokenFile holds the secret the git-proxy presents to the internal listener of the service. Both read it.
+	// Required with providers (the chart sets it).
+	ProxyTokenFile string `json:"proxyTokenFile,omitempty"`
 	// InternalURL is the internal listener of the service, which the git-proxy calls (the chart sets it).
 	InternalURL string `json:"internalURL,omitempty"`
 }
@@ -434,6 +437,9 @@ func (c *Config) validateGitAccounts() []error {
 	var errs []error
 	if len(g.Providers) > 0 && g.EncryptionKeyFile == "" {
 		errs = append(errs, errors.New("config: gitAccounts.encryptionKeyFile is required with providers"))
+	}
+	if len(g.Providers) > 0 && g.ProxyTokenFile == "" {
+		errs = append(errs, errors.New("config: gitAccounts.proxyTokenFile is required with providers"))
 	}
 	for name, u := range map[string]string{"proxyURL": g.ProxyURL, "internalURL": g.InternalURL} {
 		if u != "" && !httpURL(u) {

@@ -244,6 +244,21 @@ func TestGitConnectAndCallbackAreRateLimited(t *testing.T) {
 	}
 }
 
+func TestGitListAndDisconnectAreRateLimited(t *testing.T) {
+	e, _ := gitEnv(t)
+	e.srv.cfg.RateLimit.LaunchesPerMinute = 3
+	n := e.srv.cfg.RateLimit.LaunchesPerMinute
+	for _, call := range []struct{ method, path string }{{"GET", "/git/providers"}, {"DELETE", "/git/providers/gl"}} {
+		var last *httptest.ResponseRecorder
+		for range n + 1 {
+			last = e.do(call.method, call.path, "alice", nil)
+		}
+		if last.Code != 429 {
+			t.Errorf("%s %s: %d", call.method, call.path, last.Code)
+		}
+	}
+}
+
 func TestGitDisconnect(t *testing.T) {
 	e, revokes := gitEnv(t)
 	state := startFlow(t, e, "alice", "")

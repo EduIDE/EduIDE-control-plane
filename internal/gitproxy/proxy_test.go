@@ -6,7 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -219,6 +222,8 @@ func TestServiceClient(t *testing.T) {
 			_, _ = w.Write([]byte(`{"allow":true,"reason":"ok","upstream":{"username":"u","password":"p"}}`))
 		case "Bearer bad":
 			w.WriteHeader(http.StatusUnauthorized)
+		case "Bearer proxy-token-rejected":
+			w.WriteHeader(http.StatusForbidden)
 		default:
 			w.WriteHeader(http.StatusTooManyRequests)
 		}
@@ -234,5 +239,44 @@ func TestServiceClient(t *testing.T) {
 	}
 	if _, err := c.Authorize(context.Background(), "other", req); err == nil {
 		t.Error("429 is an error")
+	}
+	if _, err := c.Authorize(context.Background(), "proxy-token-rejected", req); err == nil || !strings.Contains(err.Error(), "403") {
+		t.Errorf("a rejected proxy token is an error, not a denial: %v", err)
+	}
+}
+
+func TestServiceClientSendsTheProxyToken(t *testing.T) {
+	var got atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got.Store(r.Header.Get(gitapi.ProxyTokenHeader))
+		_, _ = w.Write([]byte(`{"allow":true,"reason":"ok"}`))
+	}))
+	defer srv.Close()
+	file := filepath.Join(t.TempDir(), "token")
+	c := &ServiceClient{URL: srv.URL, HTTP: srv.Client(), TokenFile: file}
+	req := gitapi.AuthorizeRequest{Instance: "i", Host: "h", Repository: "r", Kind: "read"}
+	if err := os.WriteFile(file, []byte("one\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Authorize(context.Background(), "t", req); err != nil || got.Load() != "one" {
+		t.Errorf("first: %v %v", got.Load(), err)
+	}
+	// A rotated Secret is picked up without a restart.
+	if err := os.WriteFile(file, []byte("two\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Authorize(context.Background(), "t", req); err != nil || got.Load() != "two" {
+		t.Errorf("rotated: %v %v", got.Load(), err)
+	}
+	// An unreadable or empty file is an error, not a call without the token.
+	got.Store("untouched")
+	for _, content := range []*string{nil, new(string)} {
+		_ = os.Remove(file)
+		if content != nil {
+			_ = os.WriteFile(file, []byte(*content), 0o600)
+		}
+		if _, err := c.Authorize(context.Background(), "t", req); err == nil || got.Load() != "untouched" {
+			t.Errorf("the call went out without a token: %v", err)
+		}
 	}
 }

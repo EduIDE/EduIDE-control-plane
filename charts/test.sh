@@ -135,9 +135,22 @@ for v in "$cp"/ci/*-values.yaml; do
   ok "admin API rules and config ($v)"
 
   # Git accounts (ADR 0023): the config names files, never secrets; only the service mounts the key and the client
-  # secrets and may update Secrets; without providers the chart renders nothing for the feature.
+  # secrets and may update Secrets; the git-proxy mounts the proxy token and nothing else; without providers the
+  # chart renders nothing for the feature.
   ! grep -q 'clientSecretRef' <<<"$cfg" && grep -q 'encryptionKeyFile: /etc/eduide/git-accounts/encryption-key' <<<"$cfg" && grep -q 'clientSecretFile: /etc/eduide/git-accounts/client-secret-github' <<<"$cfg" || fail "git accounts config is wrong ($v)"
-  [ "$(echo "$out" | yq 'select(.kind == "Deployment" and (.spec.template.spec.volumes[].name == "git-accounts")) | .metadata.name')" = "r-eduide-control-plane-service" ] || fail "git-accounts volume is not only in the service ($v)"
+  grep -q 'proxyTokenFile: /etc/eduide/git-accounts/proxy-token' <<<"$cfg" || fail "proxyTokenFile is not in the config ($v)"
+  [ "$(echo "$out" | yq 'select(.kind == "Deployment" and (.spec.template.spec.volumes[].name == "git-accounts")) | .metadata.name' | grep -v '^---' | sort | paste -sd, -)" = "r-eduide-control-plane-git-proxy,r-eduide-control-plane-service" ] || fail "git-accounts volume is not only in the service and the git-proxy ($v)"
+  [ "$(echo "$out" | yq -o=json -I=0 'select(.kind == "Deployment" and .metadata.name == "r-eduide-control-plane-git-proxy") | .spec.template.spec.volumes[] | select(.name == "git-accounts") | .projected.sources')" = '[{"secret":{"name":"r-eduide-control-plane-git-proxy-token","items":[{"key":"token","path":"proxy-token"}]}}]' ] || fail "git-proxy mounts more than the proxy token ($v)"
+  echo "$out" | yq -e 'select(.kind == "Secret" and .metadata.name == "r-eduide-control-plane-git-proxy-token")' >/dev/null || fail "git-proxy token Secret missing ($v)"
+  [ "$(helm template r "$cp" -f "$v" -n ns --set gitAccounts.proxyToken.secretName=own | yq 'select(.kind == "Secret" and .metadata.name == "r-eduide-control-plane-git-proxy-token") | .metadata.name' | wc -l | tr -d ' ')" = "0" ] || fail "an own proxy token Secret is not respected ($v)"
+  # lookup returns nothing in helm template, so the reuse guard is checked in the source: an existing Secret without a token key gets a new token.
+  grep -q 'and $existing $existing.data (index $existing.data "token")' "$cp/templates/git-proxy-token-secret.yaml" || fail "the proxy token Secret reuses an existing Secret without a token key ($v)"
+  grep -q 'required (printf "Secret %s exists without a key' "$cp/templates/git-accounts-key-secret.yaml" || fail "the account key Secret renders an empty key ($v)"
+  # Git accounts without NetworkPolicies are refused, unless the risk is acknowledged.
+  msg=$(helm template r "$cp" -f "$v" -n ns --set networkPolicy.enabled=false 2>&1 || true)
+  grep -q 'Git accounts need networkPolicy.enabled' <<<"$msg" || fail "git accounts render without NetworkPolicies ($v)"
+  helm template r "$cp" -f "$v" -n ns --set networkPolicy.enabled=false --set networkPolicy.allowDisabledWithGit=true >/dev/null || fail "allowDisabledWithGit does not allow disabled NetworkPolicies ($v)"
+  helm template r "$cp" -f "$v" -n ns --set config.gitAccounts=null --set networkPolicy.enabled=false >/dev/null || fail "disabled NetworkPolicies are refused without git accounts ($v)"
   echo "$out" | yq -e 'select(.kind == "Secret" and .metadata.name == "r-eduide-control-plane-git-accounts-key")' >/dev/null || fail "git accounts key Secret missing ($v)"
   [ "$(echo "$svc" | yq -p=json '[.[] | select(.resources[0] == "secrets") | .verbs[]] | sort | join(",")')" = "create,delete,get,list,patch,update" ] || fail "service Secret verbs with git accounts ($v)"
   nogit=$(helm template r "$cp" -f "$v" -n ns --set config.gitAccounts=null)
@@ -171,7 +184,7 @@ for v in "$cp"/ci/*-values.yaml; do
   [ "$(echo "$out" | yq 'select(.kind == "NetworkPolicy" and .metadata.name == "r-eduide-control-plane-git-proxy") | .spec.ingress[0].from[0].podSelector.matchLabels."eduide.github.io/component"')" = "session" ] || fail "git-proxy does not accept session pods ($v)"
   gpe=$(echo "$out" | yq -o=json -I=0 'select(.kind == "NetworkPolicy" and .metadata.name == "r-eduide-control-plane-git-proxy")')
   for cidr in 10.0.0.0/8 169.254.0.0/16 fc00::/7; do grep -q "\"$cidr\"" <<<"$gpe" || fail "git-proxy egress does not deny $cidr ($v)"; done
-  # No volume of git-proxy holds a Secret: it needs neither the salt nor the account key.
+  # No volume of git-proxy holds a Secret directly: it needs neither the salt nor the account key (the proxy token is checked above).
   [ "$(echo "$out" | yq 'select(.kind == "Deployment" and .metadata.name == "'$gp'") | .spec.template.spec.volumes[] | select(.secret != null) | .name' | wc -l | tr -d ' ')" = "0" ] || fail "git-proxy mounts a Secret ($v)"
   grep -q 'proxyURL: http://r-eduide-control-plane-git-proxy.ns.svc:8080' <<<"$cfg" && grep -q 'internalURL: http://r-eduide-control-plane-service.ns.svc:8083' <<<"$cfg" || fail "git proxy URLs not in the config ($v)"
   [ "$(echo "$out" | yq 'select(.kind == "Service" and .metadata.name == "r-eduide-control-plane-service") | .spec.ports[].port' | paste -sd, -)" = "8080,8083" ] || fail "service ports with git accounts ($v)"

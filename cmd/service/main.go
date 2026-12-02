@@ -175,7 +175,7 @@ func run() error {
 	if gitAccounts != nil {
 		servers = append(servers, internalServer(&gitpolicy.Handler{
 			Sessions: gitpolicy.CacheSessions{Cache: c, Namespace: cfg.Namespace}, Secrets: writer, Accounts: gitAccounts,
-			Namespace: cfg.Namespace, LandingURL: "https://" + cfg.Hosts.Service, Salt: salt,
+			Namespace: cfg.Namespace, ProxyTokenFile: cfg.GitAccounts.ProxyTokenFile, LandingURL: "https://" + cfg.Hosts.Service, Salt: salt,
 			ApprovalMode: cfg.GitAccounts.Approval.Mode, Approvals: gitpolicy.Store{C: writer, Namespace: cfg.Namespace},
 		}))
 	}

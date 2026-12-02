@@ -3,6 +3,7 @@
 package gitpolicy
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -11,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -74,6 +76,9 @@ type Handler struct {
 	Secrets   client.Reader
 	Accounts  Accounts
 	Namespace string
+	// ProxyTokenFile holds the secret the git-proxy must present in gitapi.ProxyTokenHeader. It is read on every call,
+	// so a rotated Secret takes effect without a restart. A missing, unreadable or empty file refuses every request.
+	ProxyTokenFile string
 	// LandingURL is the landing page, named in the "connect" message.
 	LandingURL string
 	// Salt keys the user id of the answer; empty leaves it out.
@@ -106,11 +111,16 @@ type limiterEntry struct {
 	seen time.Time
 }
 
-// ServeHTTP answers 401 for a missing or wrong token, 429 over the rate limit, 400 for a malformed request and 200
+// ServeHTTP answers 403 for a missing or wrong proxy token (the git-proxy shows it as unavailable, never as a bad
+// session), 401 for a missing or wrong instance token, 429 over the rate limit, 400 for a malformed request and 200
 // with a decision otherwise. A decision with allow=false is a normal answer, not an error.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost || r.URL.Path != gitapi.AuthorizePath {
 		http.NotFound(w, r)
+		return
+	}
+	if !h.fromProxy(r) {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
 	bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -153,6 +163,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// fromProxy checks the secret of the git-proxy. It fails closed: with no secret configured nobody passes.
+func (h *Handler) fromProxy(r *http.Request) bool {
+	want, err := os.ReadFile(h.ProxyTokenFile)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "git authorize: the git-proxy token cannot be read", "error", err.Error())
+		return false
+	}
+	want = bytes.TrimSpace(want)
+	got := sha256.Sum256([]byte(r.Header.Get(gitapi.ProxyTokenHeader)))
+	exp := sha256.Sum256(want)
+	return len(want) > 0 && subtle.ConstantTimeCompare(got[:], exp[:]) == 1
 }
 
 func (h *Handler) clock() time.Time {

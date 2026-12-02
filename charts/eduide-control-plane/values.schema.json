@@ -73,7 +73,10 @@
     },
     "gitAccounts": {
       "type": "object",
-      "properties": {"encryptionKey": {"type": "object", "properties": {"secretName": {"type": "string"}}}}
+      "properties": {
+        "encryptionKey": {"type": "object", "properties": {"secretName": {"type": "string"}}},
+        "proxyToken": {"type": "object", "properties": {"secretName": {"type": "string"}}}
+      }
     },
     "oidc": {
       "type": "object",

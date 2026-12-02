@@ -32,6 +32,7 @@ const (
 	resultUpstreamDenied = "upstream-denied"
 	resultUpstreamError  = "upstream-error"
 	resultUnavailable    = "unavailable"
+	resultAborted        = "aborted"
 )
 
 // requestHeaders are the only headers that go to the provider. Credentials of the client are never among them.
@@ -76,6 +77,7 @@ func New(providers []config.GitProvider, landingURL string, az Authorizer, rt ht
 		Rewrite:        h.rewrite,
 		ModifyResponse: h.modifyResponse,
 		ErrorHandler:   h.upstreamFailed,
+		ErrorLog:       slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
 	return h
 }
@@ -304,7 +306,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer h.running.release(instance)
 	if t.Op == OpReceivePack {
-		st.form = pushFormOf(r, rc)
+		st.form = pushFormOf(r)
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
@@ -339,12 +341,41 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Registered after the deadline reset, so it runs before it: a late body read between the two would otherwise
 	// set a new deadline on the connection.
 	defer func() { mu.Lock(); done = true; mu.Unlock() }()
-	h.rp.ServeHTTP(w, r.WithContext(context.WithValue(ctx, stateKey{}, st)))
+	// ReverseProxy panics with http.ErrAbortHandler when the copy of the answer fails after it began; the
+	// deferred finish still records that transfer.
+	aborted := true
+	defer func() {
+		if aborted {
+			st.result = resultAborted
+		}
+		h.finish(st, resp.Reason)
+	}()
+	h.rp.ServeHTTP(&final{ResponseWriter: w, closeConn: w.Header().Get("Connection") == "close"}, r.WithContext(context.WithValue(ctx, stateKey{}, st)))
+	aborted = false
 	if st.result == "" { // the client went away before an answer
 		st.result = resultUpstreamError
 	}
-	h.finish(st, resp.Reason)
 }
+
+// final passes on the final answer only. ReverseProxy forwards 1xx answers of the provider with all their headers,
+// which would bypass responseHeaders, and it clears the header map after each of them, which would drop our
+// Connection: close. So the header is set again when the final answer is written.
+type final struct {
+	http.ResponseWriter
+	closeConn bool
+}
+
+func (f *final) WriteHeader(code int) {
+	if code >= 100 && code < 200 {
+		return
+	}
+	if f.closeConn {
+		f.Header().Set("Connection", "close")
+	}
+	f.ResponseWriter.WriteHeader(code)
+}
+
+func (f *final) Unwrap() http.ResponseWriter { return f.ResponseWriter }
 
 func clientIP(r *http.Request) string {
 	h, _, err := net.SplitHostPort(r.RemoteAddr)

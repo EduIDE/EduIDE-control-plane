@@ -37,6 +37,20 @@ func stallConn(t *testing.T, addr, path, auth string) net.Conn {
 	return c
 }
 
+// headersOnlyConn sends complete headers with a Content-Length and no body byte at all.
+func headersOnlyConn(t *testing.T, addr, path string) net.Conn {
+	t.Helper()
+	c, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	if _, err := io.WriteString(c, "POST "+path+" HTTP/1.1\r\nHost: x\r\nContent-Length: 100000\r\nAuthorization: Bearer t\r\n"+gitapi.InstanceHeader+": i\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
 // waitGoroutines polls until the goroutine count is back at the baseline (plus a little noise).
 func waitGoroutines(t *testing.T, base int) {
 	t.Helper()
@@ -67,15 +81,18 @@ func TestStalledBodyHoldsNothingOnAnyPath(t *testing.T) {
 		limited          bool
 		early            bool // the provider answers before it reads the body
 		real             bool // through a real http.Transport to a real provider that never reads the body
+		noBody           bool // headers only, the body never starts
 	}{
-		{"401 without a token", "/h.test/o/r/git-upload-pack", "", anonymous(), false, false, false},
-		{"push with a made-up token is denied", "/h.test/o/r/git-receive-pack", "t", deny, false, false, false},
-		{"path outside the allowlist", "/h.test/api/v3/user", "t", anonymous(), false, false, false},
-		{"over the rate limit", "/h.test/o/r/git-upload-pack", "t", anonymous(), true, false, false},
-		{"authorised, client stalls mid-body", "/h.test/o/r/git-upload-pack", "t", anonymous(), false, false, false},
-		{"authorised, provider answers early", "/h.test/o/r/git-upload-pack", "t", anonymous(), false, true, false},
-		{"authorised, real transport, provider answers early", "/h.test/o/r/git-upload-pack", "t", anonymous(), false, false, true},
+		{"401 without a token", "/h.test/o/r/git-upload-pack", "", anonymous(), false, false, false, false},
+		{"push with a made-up token is denied", "/h.test/o/r/git-receive-pack", "t", deny, false, false, false, false},
+		{"path outside the allowlist", "/h.test/api/v3/user", "t", anonymous(), false, false, false, false},
+		{"over the rate limit", "/h.test/o/r/git-upload-pack", "t", anonymous(), true, false, false, false},
+		{"authorised, client stalls mid-body", "/h.test/o/r/git-upload-pack", "t", anonymous(), false, false, false, false},
+		{"authorised, provider answers early", "/h.test/o/r/git-upload-pack", "t", anonymous(), false, true, false, false},
+		{"authorised, real transport, provider answers early", "/h.test/o/r/git-upload-pack", "t", anonymous(), false, false, true, false},
+		{"push peek, the body never starts", "/h.test/o/r/git-receive-pack", "t", anonymous(), false, false, false, true},
 	}
+
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			rt := rt
@@ -107,6 +124,10 @@ func TestStalledBodyHoldsNothingOnAnyPath(t *testing.T) {
 			base := runtime.NumGoroutine()
 			var conns []net.Conn
 			for range 20 {
+				if tc.noBody {
+					conns = append(conns, headersOnlyConn(t, srv.Listener.Addr().String(), tc.path))
+					continue
+				}
 				conns = append(conns, stallConn(t, srv.Listener.Addr().String(), tc.path, tc.auth))
 			}
 			for _, c := range conns {

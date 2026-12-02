@@ -86,10 +86,14 @@ config:
   #   rateLimitPerMinute: 60                                      # per admin user
   #   scalerInterval: 30s                                         # set by the chart from poolScaler.config.interval; with prometheusURL it drives the scaler-silent warning
 
-# Key of the Git account token store (only used with config.gitAccounts.providers).
+# Keys of the Git accounts (only used with config.gitAccounts.providers).
 gitAccounts:
   encryptionKey:
     # Use an own Secret with key "key" (at least 32 bytes) instead of the generated one.
+    secretName: ""
+  proxyToken:
+    # Use an own Secret with key "token" (at least 32 bytes) instead of the generated one. git-proxy presents it to
+    # the internal listener of the service.
     secretName: ""
 
 oidc:
@@ -166,6 +170,9 @@ templates: []
 # Network isolation (ADR 0019). Needs a CNI that enforces NetworkPolicies.
 networkPolicy:
   enabled: true
+  # Git accounts (config.gitAccounts.providers) refuse to render without the policies. Set true only when the cluster
+  # isolates the pods in another way: session pods must reach only git-proxy, and only git-proxy the service port 8083.
+  allowDisabledWithGit: false
   envoy:
     namespaceSelector:
       matchLabels:

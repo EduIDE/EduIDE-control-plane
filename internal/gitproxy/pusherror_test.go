@@ -58,12 +58,11 @@ func TestPushFormOf(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := httptest.NewRecorder()
 			r := httptest.NewRequest("POST", "/h/o/r/git-receive-pack", strings.NewReader(tc.body))
 			if tc.encoding != "" {
 				r.Header.Set("Content-Encoding", tc.encoding)
 			}
-			if got := pushFormOf(r, http.NewResponseController(rec)); got != tc.want {
+			if got := pushFormOf(r); got != tc.want {
 				t.Errorf("got %d, want %d", got, tc.want)
 			}
 			if b, _ := io.ReadAll(r.Body); string(b) != tc.body {

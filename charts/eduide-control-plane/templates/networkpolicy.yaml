@@ -1,3 +1,6 @@
+{{- if and (include "ecp.gitEnabled" .) (not .Values.networkPolicy.enabled) (not .Values.networkPolicy.allowDisabledWithGit) }}
+{{- fail "Git accounts need networkPolicy.enabled: without the policies every pod of the cluster can reach git-proxy and the session pods can use the credentials of other users through it. Enable the policies, or set networkPolicy.allowDisabledWithGit=true if the cluster isolates the pods in another way." }}
+{{- end }}
 {{- if .Values.networkPolicy.enabled }}
 {{- $full := include "ecp.fullname" . }}
 {{- $np := .Values.networkPolicy }}
