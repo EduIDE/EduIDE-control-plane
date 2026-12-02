@@ -34,6 +34,7 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 
 ### Changed
 
+- Release candidates: a tag `vX.Y.Z-rc.N` on `main` publishes images and charts `X.Y.Z-rc.N` through the release workflows ([docs/development/release.md](docs/development/release.md))
 - Approval links carry `access=write` (read and push), or `access=read` when `config.gitAccounts.approval.mode` is `read`. The approval page asks for what the deployment's mode allows, whatever an old link says, keeps Allow disabled until it has loaded the session's lists and for a second after the page shows or gets the focus, and closes its tab after the approval. The API still accepts both
 
 - Docs: the installation guide requires two Keycloak clients with exact redirect URIs and a confidential gateway client, and ADR 0023 documents why (an open risk for deployments that use one client for both). The Keycloak guidance warns never to switch "Client authentication" on for the shared landing page client (it breaks every landing page login) and adds the procedure "Migrate from one shared client" (not yet tested on a real installation). Changing `gatewayClientID` ends every open IDE login once: the users sign in again, running sessions are not affected

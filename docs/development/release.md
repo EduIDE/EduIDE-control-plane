@@ -17,6 +17,7 @@ One tag `vX.Y.Z` versions everything ([ADR 0018](../adr/0018-charts-oci.md)):
 | Push to `main` | `main` and `sha-<7>` |
 | Manual run on another branch | `sha-<7>` only |
 | Release tag `vX.Y.Z` | `X.Y.Z` |
+| Release candidate tag `vX.Y.Z-rc.N` | `X.Y.Z-rc.N` |
 
 To test a pull request on a test deployment, point the chart values at the `pr-<N>` image tags. Do this only on test deployments, and set `image.pullPolicy: Always` there: `pr-<N>` is a mutable tag, and the operator gives the same policy to the agent container of session pods. A change of the policy replaces idle instances. IDE images of templates have their own `imagePullPolicy` (`spec.imagePullPolicy`).
 The workflow builds the amd64 image, scans it with Trivy and pushes the multi-arch image only when the scan passes.
@@ -32,6 +33,13 @@ The skill `release` in [.claude/skills/release/SKILL.md](../../.claude/skills/re
 4. Ask the maintainer, then create the tag `vX.Y.Z` on a commit of `main`. Both workflows stop unless the tag matches `vX.Y.Z` and its commit is on `main`. Never force-push a tag.
 5. `images.yml` builds, scans and pushes the images; `release.yml` pushes the charts as OCI artifacts. Watch them and act on failures.
 6. Verify on a local kind cluster with the isolated `KUBECONFIG` ([testing.md](testing.md)).
+
+## Release candidates
+
+A tag `vX.Y.Z-rc.N` on a commit of `main` publishes images and charts with the version `X.Y.Z-rc.N`, through the same workflows and the same gate as a release.
+Use it to try a release on a test or demo deployment before the final tag.
+A release candidate does not move `latest`, needs no changelog section of its own (the changes stay under `Unreleased`), and is never deployed to a production deployment.
+Helm treats `X.Y.Z-rc.N` as a pre-release: `helm install` needs the exact `--version`.
 
 ## Upgrade order for operators
 
