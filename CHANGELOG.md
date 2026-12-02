@@ -4,6 +4,10 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-02
+
+The version jumps from 0.2.5 to 3.1.0, so the control plane, the IDE images and the EduIDE chart carry the same version from now on.
+
 ### Added
 
 - git-proxy: a stalled transfer counts as aborted, and the client sees a broken connection, also when the Git host ends its answer cleanly at the moment of the cut. Before, such a push was logged and counted as `ok`
