@@ -376,9 +376,12 @@ func TestWorkspaceSessionAndExpiry(t *testing.T) {
 	size := resource.MustParse("5Gi")
 	tm.Spec.Persistence.Size = &size
 	mustCreate(t, tm)
+	// Shorter than startLimit: the session below never gets a ready pod, and a clock step past startLimit
+	// fails it, which releases the workspace.
+	const retention = 5 * time.Minute
 	ws := &v1.IDEWorkspace{ObjectMeta: metav1.ObjectMeta{Name: "w-test", Namespace: testNS},
 		Spec: v1.IDEWorkspaceSpec{Owner: "alice", TemplateRef: "tpl-ws",
-			Persistence: v1.WorkspacePersistence{Mode: v1.WorkspaceVolume}, Retention: &metav1.Duration{Duration: time.Hour}}}
+			Persistence: v1.WorkspacePersistence{Mode: v1.WorkspaceVolume}, Retention: &metav1.Duration{Duration: retention}}}
 	mustCreate(t, ws)
 	eventually(t, "workspace ready", func() bool { _ = get(ws); return ws.Status.Phase == v1.WorkspaceReady })
 	pvc := &corev1.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: "w-test", Namespace: testNS}}
@@ -395,7 +398,7 @@ func TestWorkspaceSessionAndExpiry(t *testing.T) {
 		t.Errorf("pvc owner: %+v", c)
 	}
 	if ws.Status.ClaimName != "w-test" || ws.Status.LastUsed == nil || ws.Status.ExpiresAt == nil ||
-		!ws.Status.ExpiresAt.Equal(&metav1.Time{Time: ws.Status.LastUsed.Add(time.Hour)}) {
+		!ws.Status.ExpiresAt.Equal(&metav1.Time{Time: ws.Status.LastUsed.Add(retention)}) {
 		t.Errorf("status: %+v", ws.Status)
 	}
 
@@ -408,8 +411,10 @@ func TestWorkspaceSessionAndExpiry(t *testing.T) {
 	if st.StartStrategy != v1.StartCold || len(pod.Spec.Volumes) == 0 || pod.Spec.Volumes[0].PersistentVolumeClaim == nil || pod.Spec.Volumes[0].PersistentVolumeClaim.ClaimName != "w-test" {
 		t.Errorf("session with workspace: %+v %+v", st, pod.Spec.Volumes[0])
 	}
-	clk.Step(2 * time.Hour)
-	defer clk.Step(-2 * time.Hour)
+	clk.Step(retention + time.Minute)
+	defer clk.Step(-retention - time.Minute)
+	// The session reconciles after the step too; it must still hold the workspace.
+	poke(&v1.IDESession{ObjectMeta: metav1.ObjectMeta{Name: "s-ws", Namespace: testNS}})
 	time.Sleep(500 * time.Millisecond)
 	_ = get(ws)
 	if ws.Status.Phase != v1.WorkspaceReady {
@@ -422,7 +427,7 @@ func TestWorkspaceSessionAndExpiry(t *testing.T) {
 	}
 	eventually(t, "lastUsed set by the session end", func() bool {
 		_ = get(ws)
-		return ws.Status.LastUsed.After(time.Now().Add(time.Hour))
+		return ws.Status.LastUsed.After(time.Now().Add(retention))
 	})
 	clk.Step(61 * time.Minute)
 	defer clk.Step(-61 * time.Minute)
