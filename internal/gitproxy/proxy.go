@@ -92,7 +92,8 @@ func Transport(pool *x509.CertPool) http.RoundTripper {
 	// (TestMemoryOfStalledPushes). One transfer is one stream, so HTTP/2 gains nothing here.
 	tr.Protocols = new(http.Protocols)
 	tr.Protocols.SetHTTP1(true)
-	// The protocol must be offered by name (ALPN): github.com closes a TLS connection that offers none.
+	// The protocol must be offered by name (ALPN): without it github.com closes the TLS connection and gitlab.com
+	// answers in HTTP/2 framing.
 	tr.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"}}
 	return tr
 }

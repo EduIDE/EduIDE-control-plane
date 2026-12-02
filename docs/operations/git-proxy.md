@@ -27,7 +27,7 @@ A request in flight costs memory until it ends, however little it moves. `TestMe
 | HTTP/1.1 (what the git-proxy uses) | about 130 KiB (heap 105, stack 24) |
 | HTTP/2 (the default of Go) | about 525 KiB with a provider that offers 1 MiB frames |
 
-The HTTP/2 client of Go keeps a write buffer of the maximum frame size the provider offers for every request in flight, up to 512 KiB. GitLab.com offers 16 MiB, GitHub about 68 KiB (read from their SETTINGS frame). The git-proxy therefore speaks HTTP/1.1 to providers; one transfer is one stream, so HTTP/2 gains nothing here.
+The HTTP/2 client of Go keeps a write buffer of the maximum frame size the provider offers for every request in flight, up to 512 KiB. GitLab.com offers 16 MiB, GitHub about 68 KiB (read from their SETTINGS frame). The git-proxy therefore speaks HTTP/1.1 to providers and offers it by name in the TLS handshake (ALPN `http/1.1`; without it github.com closes the connection and gitlab.com answers in HTTP/2 framing); one transfer is one stream, so HTTP/2 gains nothing here.
 
 Plan with `limit = 20 MiB + 0.26 MiB x concurrent requests per replica`: 0.13 MiB live per request, doubled because the garbage collector lets the heap grow by that much before it collects. A session runs about 4 requests at once while it pushes (probe, `info/refs`, push, a parallel fetch), and a Service spreads connections evenly over the replicas.
 The chart assumes a deadline burst of 100 sessions pushing at once: 400 requests, 200 per replica, about 72 MiB. It sets 256Mi, which is 3.5 times that and holds about 900 requests per replica. One instance at its cap of 16 costs 2 MiB.
