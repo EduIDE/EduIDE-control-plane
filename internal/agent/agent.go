@@ -74,6 +74,9 @@ type Agent struct {
 	readyLast bool
 	readySeen bool
 
+	// git is nil while the feature is off (EnableGit).
+	git *gitRoute
+
 	// limit keeps probes and port scans from flooding the log.
 	limit *logx.Limiter
 }
@@ -231,7 +234,7 @@ func (a *Agent) status(w http.ResponseWriter, _ *http.Request) {
 func (a *Agent) notify(w http.ResponseWriter, r *http.Request) {
 	var n agentapi.Notice
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxClaimBytes)).Decode(&n); err != nil ||
-		!n.Kind.Valid() || utf8.RuneCountInString(n.Message) > 1024 {
+		!n.Kind.Valid() || n.Kind == agentapi.GitApproval || utf8.RuneCountInString(n.Message) > 1024 {
 		http.Error(w, "invalid notice", http.StatusBadRequest)
 		return
 	}
@@ -293,6 +296,10 @@ func (a *Agent) LocalHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/session", a.getSession)
 	mux.HandleFunc("POST /v1/milestones", a.milestone)
+	mux.HandleFunc("GET /v1/git/hosts", a.getGitHosts)
+	if a.git != nil {
+		mux.HandleFunc("/git/{host}/{rest...}", a.gitHandler)
+	}
 	mux.HandleFunc("POST /v1/heartbeat", func(w http.ResponseWriter, _ *http.Request) {
 		a.log.Debug("heartbeat")
 		a.mu.Lock()
@@ -308,7 +315,9 @@ func (a *Agent) LocalHandler() http.Handler {
 	return mux
 }
 
-func (a *Agent) snapshot() (agentapi.LocalSession, <-chan struct{}) {
+// snapshot is the state for one poll. git-approval notices are left out unless the caller asked for them: an
+// extension older than 0.3.0 would show every notice that is not "info" as an idle warning.
+func (a *Agent) snapshot(approvals bool) (agentapi.LocalSession, <-chan struct{}) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := agentapi.LocalSession{Version: a.version, Claimed: a.session != ""}
@@ -320,7 +329,9 @@ func (a *Agent) snapshot() (agentapi.LocalSession, <-chan struct{}) {
 		s.Data = &d
 	}
 	// A notice can expire while it waits in the queue.
-	n := slices.DeleteFunc(slices.Clone(a.notices), func(n agentapi.Notice) bool { return n.At != nil && n.At.Before(time.Now()) })
+	n := slices.DeleteFunc(slices.Clone(a.notices), func(n agentapi.Notice) bool {
+		return n.At != nil && n.At.Before(time.Now()) || n.Kind == agentapi.GitApproval && !approvals
+	})
 	if len(n) > 0 {
 		s.Notices = &n
 	}
@@ -344,7 +355,7 @@ func (a *Agent) getSession(w http.ResponseWriter, r *http.Request) {
 		}()
 	}
 	for {
-		s, changed := a.snapshot()
+		s, changed := a.snapshot(r.URL.Query().Get("approvals") == "1")
 		if s.Version > after {
 			a.delivered(s)
 			writeJSON(w, s)

@@ -61,7 +61,7 @@ paths:
             schema: {$ref: "#/components/schemas/Notice"}
       responses:
         "204": {description: Queued.}
-        "400": {description: "Malformed body, unknown kind or message longer than 1024 characters."}
+        "400": {description: "Malformed body, unknown kind, kind `git-approval` (only the agent queues it) or message longer than 1024 characters."}
         "401": {description: Wrong or missing token.}
   /healthz:
     get:
@@ -87,6 +87,7 @@ paths:
       parameters:
         - {name: after, in: query, schema: {type: integer, minimum: 0, default: 0}}
         - {name: timeout, in: query, schema: {type: integer, minimum: 0, maximum: 60, default: 30}}
+        - {name: approvals, in: query, schema: {type: integer, enum: [0, 1], default: 0}, description: "With `1` the answer includes `git-approval` notices. Only `eduide-session` 0.3.0 and later sends it: an older extension shows every notice that is not `info` as an idle warning."}
       responses:
         "200":
           description: Session state.
@@ -116,6 +117,24 @@ paths:
       responses:
         "204": {description: Recorded or already known.}
         "400": {description: "Malformed body, name not in the allowlist, or a timestamp more than a minute in the future."}
+  /v1/git/hosts:
+    get:
+      operationId: getGitHosts
+      tags: [local]
+      description: |
+        The Git provider hosts of this deployment and the landing page URL, for the extension, which writes the
+        `url.<agent>/git/<host>/.insteadOf` entries from it (ADR 0023). The list is empty when the feature is off.
+        With the feature on, the same listener serves `ANY /git/{host}/{path}`: it forwards to the git-proxy with the
+        instance name and token, only while the instance is claimed (403 before), and answers 404 when the feature is off.
+        The `/git/` paths are Git smart HTTP and not described here. When the git-proxy refuses a repository that the
+        user could approve, it sends the link in the header `X-EduIDE-Git-Approve`. The agent removes the header and
+        queues one `git-approval` notice per link, only when the link starts with the landing page URL.
+      responses:
+        "200":
+          description: Hosts.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/GitHosts"}
 components:
   securitySchemes:
     instanceToken: {type: http, scheme: bearer}
@@ -159,9 +178,18 @@ components:
       type: object
       required: [kind, message]
       properties:
-        kind: {type: string, enum: [idle-warning, max-warning, info]}
+        kind: {type: string, enum: [idle-warning, max-warning, info, git-approval]}
         message: {type: string, maxLength: 1024}
         at: {type: string, format: date-time, description: "When the session will end."}
+        url: {type: string, maxLength: 2048, description: "Only with `git-approval`: the landing page link that approves the repository. The extension shows it as a button that opens the link in the browser."}
+    GitHosts:
+      type: object
+      required: [hosts]
+      properties:
+        hosts:
+          type: array
+          items: {type: string}
+        landingUrl: {type: string, description: "Landing page, where the user connects an account."}
     LocalSession:
       type: object
       required: [version, claimed]

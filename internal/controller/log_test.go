@@ -5,8 +5,10 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -14,11 +16,30 @@ import (
 	"github.com/EduIDE/EduIDE-control-plane/internal/config"
 )
 
+// syncBuffer is a buffer that the envtest controllers of the other tests can write to while a test reads it:
+// they log through the default logger in the background.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
 func TestStatusPatchIsLoggedAtDebugOnly(t *testing.T) {
 	for _, level := range []slog.Level{slog.LevelInfo, slog.LevelDebug} {
-		var buf bytes.Buffer
+		buf := &syncBuffer{}
 		old := slog.Default()
-		slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: level})))
+		slog.SetDefault(slog.New(slog.NewJSONHandler(buf, &slog.HandlerOptions{Level: level})))
 		s := &v1.IDESession{ObjectMeta: metav1.ObjectMeta{Name: "s-1", Namespace: "ns"}, Spec: v1.IDESessionSpec{Owner: "alice-owner-name"}}
 		c := fake.NewClientBuilder().WithScheme(NewScheme()).WithObjects(s).WithStatusSubresource(s).Build()
 		d := &deps{Client: c}
@@ -52,6 +73,22 @@ func TestAgentGetsItsLogLevel(t *testing.T) {
 		}
 	}
 	t.Fatal("agent container lacks AGENT_LOG_LEVEL=debug")
+}
+
+func TestAgentImagePullPolicy(t *testing.T) {
+	tmpl := &v1.IDETemplate{ObjectMeta: metav1.ObjectMeta{Name: "java", Namespace: "ns"}, Spec: v1.IDETemplateSpec{ImagePullPolicy: corev1.PullNever}}
+	for _, policy := range []corev1.PullPolicy{"", corev1.PullAlways} {
+		d := &deps{cfg: &config.Config{Agent: config.Agent{ImagePullPolicy: policy}}}
+		for _, c := range d.buildPod(tmpl, "inst", nil, "").Spec.Containers {
+			want := policy
+			if c.Name == "ide" {
+				want = corev1.PullNever // the template decides for the IDE image
+			}
+			if c.ImagePullPolicy != want {
+				t.Errorf("config %q: container %s has %q, want %q", policy, c.Name, c.ImagePullPolicy, want)
+			}
+		}
+	}
 }
 
 func TestWorkspaceMountOnlyWithClaim(t *testing.T) {
