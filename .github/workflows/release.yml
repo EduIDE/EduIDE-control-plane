@@ -83,9 +83,9 @@ jobs:
           hack/release-notes.sh "$version" > notes.md
           flags=(--verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md)
           case "$version" in *-rc.*) flags+=(--prerelease --latest=false) ;; esac
-          # A rerun must not fail on the release of the first attempt.
+          # A rerun keeps an existing release: its text may have been edited by hand since.
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+            echo "release $GITHUB_REF_NAME exists, left as it is"
           else
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
           fi
