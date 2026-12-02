@@ -582,7 +582,8 @@ section + section {
     border-bottom: 1px solid var(--border);
 }
 
-.dlg-head > div:nth-child(2) {
+/* The block before the close button takes the room, with or without an icon in front of it. */
+.dlg-head > div:nth-last-child(2) {
     flex: 1;
     min-width: 0;
 }
@@ -979,8 +980,21 @@ footer a:hover {
     color: var(--text);
 }
 
+/* The repository list reaches down to the bottom of the window and scrolls in itself. */
+main:has(> .repos) {
+    display: flex;
+    flex-direction: column;
+}
+
+.repos {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
 .repo-list {
-    max-height: 360px;
+    flex: 1 1 0;
+    min-height: 300px;
     overflow: auto;
 }
 

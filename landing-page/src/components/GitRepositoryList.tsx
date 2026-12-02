@@ -145,7 +145,7 @@ export const GitRepositoryList = ({ api, providers }: GitRepositoryListProps): R
     }
 
     return (
-        <section aria-labelledby='git-repos' data-testid='git-repos'>
+        <section className='repos' aria-labelledby='git-repos' data-testid='git-repos'>
             <h2 id='git-repos'>
                 {t('git.repos.title')}{' '}
                 <span className='tag' title={t('git.experimental.hint')}>
