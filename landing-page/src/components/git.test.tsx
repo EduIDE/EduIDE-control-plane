@@ -15,6 +15,12 @@ import { RepoPicker } from './RepoPicker';
 
 const wrap = (ui: React.ReactNode): React.JSX.Element => <I18nProvider initial='en'>{ui}</I18nProvider>;
 const apiWith = (client: Record<string, unknown>): Api => ({ client }) as unknown as Api;
+// Allow stays disabled for a second after the page became visible, see GitApproval.
+const allow = async (): Promise<void> => {
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Allow' });
+    await waitFor(() => expect(button.disabled).toBe(false), { timeout: 3000 });
+    fireEvent.click(button);
+};
 const flush = async (): Promise<void> => {
     await act(async () => {
         await new Promise(resolve => setTimeout(resolve, 0));
@@ -245,7 +251,7 @@ describe('GitApproval', () => {
         const client = clientWith();
         render(wrap(<GitApproval api={apiWith(client)} request={request} providers={[]} />));
         await screen.findByTestId('approve-session-repository');
-        fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
+        await allow();
         await screen.findByText(/go back to the IDE and repeat the Git command/);
         expect(close).toHaveBeenCalled();
         expect(client.PUT).toHaveBeenCalledWith('/sessions/{name}/git/repositories', {
@@ -278,7 +284,7 @@ describe('GitApproval', () => {
         const client = clientWith({ PUT: vi.fn(async () => ({ error: { code } })) });
         render(wrap(<GitApproval api={apiWith(client)} request={request} providers={[]} />));
         await screen.findByTestId('approve-session-repository');
-        fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
+        await allow();
         expect((await screen.findByRole('alert')).textContent).toMatch(text);
     });
 
@@ -286,7 +292,7 @@ describe('GitApproval', () => {
         const client = clientWith({ PUT: vi.fn(async () => ({ error: { code: 'git-not-connected' } })) });
         render(wrap(<GitApproval api={apiWith(client)} request={request} providers={[gh, gl]} />));
         await screen.findByTestId('approve-session-repository');
-        fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
+        await allow();
         fireEvent.click(await screen.findByRole('button', { name: 'Connect GitHub' }));
         await waitFor(() =>
             expect(client.POST).toHaveBeenCalledWith(
@@ -335,27 +341,87 @@ describe('GitApproval', () => {
 });
 
 describe('GitApproval access', () => {
-    it('asks for read and write even when an older link says read', async () => {
+    const session = { name: 's-abc', template: 'java-17', phase: 'Ready', createdAt: '2026-01-01T00:00:00Z' };
+    const setup = (mode: string): { PUT: ReturnType<typeof vi.fn> } => {
         vi.spyOn(window, 'close').mockImplementation(() => undefined);
-        const PUT = vi.fn(async () => ({ data: { repository: 'https://github.com/org/repo', access: 'write', approvedAt: 'x' } }));
+        const PUT = vi.fn(async () => ({ data: { repository: 'https://github.com/org/repo', access: 'x', approvedAt: 'x' } }));
+        const client = {
+            GET: vi.fn(async (path: string) =>
+                path === '/sessions/{name}' ? { data: session } : { data: { mode, maxPerSession: 20, approved: [] } }
+            ),
+            PUT
+        };
+        const link = { session: 's-abc', repository: 'https://github.com/org/repo', access: 'read' as const };
+        render(wrap(<GitApproval api={apiWith(client)} request={link} providers={[]} />));
+        return { PUT };
+    };
+    const sentAccess = (PUT: ReturnType<typeof vi.fn>): string => (PUT.mock.calls[0][1] as { body: { access: string } }).body.access;
+
+    it('asks for read and write in mode write, even when an older link says read', async () => {
+        const { PUT } = setup('write');
+        expect((await screen.findByTestId('approve-access')).textContent).toBe('Read and write (clone, fetch and push)');
+        await allow();
+        await waitFor(() => expect(PUT).toHaveBeenCalled());
+        expect(sentAccess(PUT)).toBe('write');
+    });
+
+    it('asks for read only in mode read', async () => {
+        const { PUT } = setup('read');
+        expect((await screen.findByTestId('approve-access')).textContent).toBe('Read (clone and fetch)');
+        await allow();
+        await waitFor(() => expect(PUT).toHaveBeenCalled());
+        expect(sentAccess(PUT)).toBe('read');
+    });
+});
+
+describe('GitApproval click protection', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('keeps Allow disabled until the repositories are loaded and for a second after the page shows or gets the focus', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         const client = {
             GET: vi.fn(async (path: string) =>
                 path === '/sessions/{name}'
                     ? { data: { name: 's-abc', template: 'java-17', phase: 'Ready', createdAt: '2026-01-01T00:00:00Z' } }
                     : { data: { mode: 'write', maxPerSession: 20, approved: [] } }
-            ),
-            PUT
-        };
-        const request = { session: 's-abc', repository: 'https://github.com/org/repo', access: 'read' as const };
-        render(wrap(<GitApproval api={apiWith(client)} request={request} providers={[]} />));
-        expect((await screen.findByTestId('approve-access')).textContent).toBe('Read and write (clone, fetch and push)');
-        fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
-        await waitFor(() =>
-            expect(PUT).toHaveBeenCalledWith(
-                expect.anything(),
-                expect.objectContaining({ body: expect.objectContaining({ access: 'write' }) })
             )
-        );
+        };
+        const request = { session: 's-abc', repository: 'https://github.com/org/repo', access: 'write' as const };
+        render(wrap(<GitApproval api={apiWith(client)} request={request} providers={[]} />));
+        const button = (): HTMLButtonElement => screen.getByRole('button', { name: 'Allow' });
+        expect(button().disabled).toBe(true);
+        await act(async () => {
+            await Promise.resolve();
+            await Promise.resolve();
+        });
+        act(() => {
+            vi.advanceTimersByTime(999);
+        });
+        expect(button().disabled).toBe(true);
+        act(() => {
+            vi.advanceTimersByTime(1);
+        });
+        expect(button().disabled).toBe(false);
+
+        act(() => {
+            window.dispatchEvent(new Event('focus'));
+        });
+        expect(button().disabled).toBe(true);
+        act(() => {
+            vi.advanceTimersByTime(1000);
+        });
+        expect(button().disabled).toBe(false);
+
+        act(() => {
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        expect(button().disabled).toBe(true);
+        act(() => {
+            vi.advanceTimersByTime(1000);
+        });
+        expect(button().disabled).toBe(false);
     });
 });
 
@@ -385,14 +451,29 @@ describe('GitRepositoryList', () => {
         expect(GET).toHaveBeenCalledWith('/git/providers/{name}/repositories', { params: { path: { name: 'gl' }, query: {} } });
     });
 
-    it('searches by name after a short pause', async () => {
+    it('filters a complete list itself and does not ask the service while typing', async () => {
         render(wrap(<GitRepositoryList api={apiWith({ GET })} providers={[gl]} />));
         await screen.findAllByTestId('git-repo');
+        fireEvent.change(screen.getByRole('searchbox', { name: 'Search repositories' }), { target: { value: 'OLD' } });
+        await waitFor(() => expect(screen.getAllByTestId('git-repo')).toHaveLength(1));
+        screen.getByText('org/old');
+        await new Promise(resolve => setTimeout(resolve, 450));
+        expect(GET).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks the service to search when the list may be longer than 100', async () => {
+        const many = Array.from({ length: 100 }, (_v, i) => repo(`org/r${i}`, '2026-01-01T00:00:00Z'));
+        const GETM = vi.fn(async (_path: string, init: { params: { query: { q?: string } } }) => ({
+            data: init.params.query.q ? [repo(`org/${init.params.query.q}`, '2026-01-01T00:00:00Z')] : many
+        }));
+        render(wrap(<GitRepositoryList api={apiWith({ GET: GETM })} providers={[gl]} />));
+        await waitFor(() => expect(screen.getAllByTestId('git-repo')).toHaveLength(100));
         fireEvent.change(screen.getByRole('searchbox', { name: 'Search repositories' }), { target: { value: 'needle' } });
         await screen.findByText('org/needle');
-        expect(GET).toHaveBeenLastCalledWith('/git/providers/{name}/repositories', {
+        expect(GETM).toHaveBeenLastCalledWith('/git/providers/{name}/repositories', {
             params: { path: { name: 'gl' }, query: { q: 'needle' } }
         });
+        expect(GETM).toHaveBeenCalledTimes(2);
     });
 
     it('says so when nothing matches and shows a problem of the service', async () => {
@@ -402,7 +483,8 @@ describe('GitRepositoryList', () => {
         unmount();
         const failing = vi.fn(async () => ({ error: { code: 'git-provider-error' } }));
         render(wrap(<GitRepositoryList api={apiWith({ GET: failing })} providers={[gl]} />));
-        await screen.findByText('The provider did not accept the connection. Try again later.');
+        await screen.findByText('The repositories could not be loaded. Try again later.');
+        expect(screen.queryByText(/did not accept the connection/)).toBeNull();
     });
 
     it('does not draw a row for a URL that is not http(s)', async () => {

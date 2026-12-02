@@ -18,6 +18,36 @@ interface GitApprovalProps {
 
 type Outcome = { kind: 'approved' } | { kind: 'declined' } | { kind: 'failed'; code: string };
 
+/** How long Allow stays disabled after the page became visible or got the focus. */
+const ARM_DELAY_MS = 1000;
+
+/**
+ * False until the page has been visible and focused for a second. Session code controls the IDE and could open this
+ * page under the cursor of a user who clicks fast (a double click jack), so a click needs a moment of looking first.
+ */
+const useArmed = (): boolean => {
+    const [armed, setArmed] = useState(false);
+    useEffect(() => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const arm = (): void => {
+            clearTimeout(timer);
+            setArmed(false);
+            if (document.visibilityState === 'visible') {
+                timer = setTimeout(() => setArmed(true), ARM_DELAY_MS);
+            }
+        };
+        arm();
+        document.addEventListener('visibilitychange', arm);
+        window.addEventListener('focus', arm);
+        return () => {
+            clearTimeout(timer);
+            document.removeEventListener('visibilitychange', arm);
+            window.removeEventListener('focus', arm);
+        };
+    }, []);
+    return armed;
+};
+
 const codeOf = (error: unknown): string => (error as Partial<Problem> | undefined)?.code ?? 'internal';
 
 /**
@@ -34,6 +64,7 @@ export const GitApproval = ({ api, request, providers }: GitApprovalProps): Reac
     const [loadError, setLoadError] = useState<string>();
     const [outcome, setOutcome] = useState<Outcome>();
     const [busy, setBusy] = useState(false);
+    const armed = useArmed();
 
     const loadRepos = useCallback(async (): Promise<void> => {
         const { data, error } = await api.client.GET('/sessions/{name}/git/repositories', { params: { path: { name: session } } });
@@ -72,12 +103,14 @@ export const GitApproval = ({ api, request, providers }: GitApprovalProps): Reac
 
     const host = new URL(request.repository).host;
     const provider = providers.find(p => p.host.toLowerCase() === host);
+    // The deployment decides: in mode read nothing can be granted beyond reading, whatever an old link says.
+    const access = repos?.mode === 'read' ? 'read' : 'write';
     const allow = async (): Promise<void> => {
         setBusy(true);
         try {
             const { data, error } = await api.client.PUT('/sessions/{name}/git/repositories', {
                 params: { path: { name: session } },
-                body: { repository: request.repository, access: 'write' }
+                body: { repository: request.repository, access }
             });
             setOutcome(data ? { kind: 'approved' } : { kind: 'failed', code: codeOf(error) });
             if (data) {
@@ -129,8 +162,12 @@ export const GitApproval = ({ api, request, providers }: GitApprovalProps): Reac
                 )}
                 <dt>{t('git.approve.repo')}</dt>
                 <dd data-testid='approve-repository'>{request.repository}</dd>
-                <dt>{t('git.approve.access')}</dt>
-                <dd data-testid='approve-access'>{t('git.approve.write')}</dd>
+                {repos && (
+                    <>
+                        <dt>{t('git.approve.access')}</dt>
+                        <dd data-testid='approve-access'>{t(access === 'read' ? 'git.approve.read' : 'git.approve.write')}</dd>
+                    </>
+                )}
             </dl>
             <p className='sub'>{t('git.approve.warn')}</p>
             {(blocked ?? failed) && (
@@ -153,7 +190,7 @@ export const GitApproval = ({ api, request, providers }: GitApprovalProps): Reac
                     <button
                         className='btn primary'
                         data-testid='approve-allow'
-                        disabled={busy || !!blocked}
+                        disabled={busy || !!blocked || !repos || !armed}
                         onClick={() => allow().catch(console.error)}
                     >
                         <Check aria-hidden />
