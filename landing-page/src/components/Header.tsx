@@ -1,9 +1,12 @@
-import { ArrowLeft, Check, Languages, LogOut, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Check, KeyRound, Languages, LogOut, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import type { Api } from '../api';
+import type { GitProvider } from '../apiTypes';
 import { LANGS, useI18n } from '../i18n';
 import { BRAND_LOGO } from '../logos';
 import type { UserInfo } from '../user';
+import { GitAccounts } from './GitAccounts';
 
 interface HeaderProps {
     title?: string;
@@ -15,13 +18,16 @@ interface HeaderProps {
     back?: boolean;
     /** Called each time the menu opens, so a page can look up the admin entry lazily. */
     onMenuOpen?: () => void;
+    /** Git providers of the deployment: gives the menu its entry for the Git accounts dialog. */
+    git?: { api: Api; providers: GitProvider[]; onChange: () => void };
 }
 
 const LANG_NAMES = { en: 'English', de: 'Deutsch' };
 
-export const Header = ({ title = 'EduIDE', user, logoutUrl, admin, back, onMenuOpen }: HeaderProps): React.JSX.Element => {
+export const Header = ({ title = 'EduIDE', user, logoutUrl, admin, back, onMenuOpen, git }: HeaderProps): React.JSX.Element => {
     const { t, lang, setLang } = useI18n();
     const [open, setOpen] = useState(false);
+    const [gitOpen, setGitOpen] = useState(false);
     const box = useRef<HTMLDivElement | undefined>(undefined);
     const avatar = useRef<HTMLButtonElement | undefined>(undefined);
 
@@ -102,6 +108,18 @@ export const Header = ({ title = 'EduIDE', user, logoutUrl, admin, back, onMenuO
                                         {l === lang && <Check className='check' aria-hidden />}
                                     </button>
                                 ))}
+                                {git && git.providers.length > 0 && (
+                                    <button
+                                        data-testid='menu-git'
+                                        onClick={() => {
+                                            setOpen(false);
+                                            setGitOpen(true);
+                                        }}
+                                    >
+                                        <KeyRound aria-hidden />
+                                        {t('menu.git')}
+                                    </button>
+                                )}
                                 {admin && (
                                     <a href='/admin'>
                                         <ShieldCheck aria-hidden />
@@ -119,6 +137,9 @@ export const Header = ({ title = 'EduIDE', user, logoutUrl, admin, back, onMenuO
                     </div>
                 </div>
             </div>
+            {gitOpen && git && (
+                <GitAccounts api={git.api} providers={git.providers} onChange={git.onChange} onClose={() => setGitOpen(false)} />
+            )}
         </header>
     );
 };

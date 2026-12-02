@@ -1,7 +1,9 @@
 export interface Notice {
-  kind: "idle-warning" | "max-warning" | "info";
+  kind: "idle-warning" | "max-warning" | "info" | "git-approval";
   message: string;
   at?: string;
+  // Only with git-approval: the landing page link that approves a repository for this session.
+  url?: string;
 }
 
 export interface LocalSession {
@@ -26,11 +28,18 @@ export interface AgentClientOptions {
   maxBackoffMs?: number;
   heartbeatIntervalMs?: number;
   now?: () => number;
+  // Runs once the session is claimed, and again after the agent was unreachable, before the launch data is handed out.
+  beforeExpose?: () => Promise<void>;
+}
+
+// The link the Approve button opens: only an http(s) URL, never another scheme.
+export function approveTarget(n: Notice): string | undefined {
+  return n.kind === "git-approval" && n.url && /^https?:\/\//i.test(n.url) ? n.url : undefined;
 }
 
 const STORE_KEY = "eduide.shownNotices";
 const MAX_REMEMBERED = 32;
-const noticeKey = (n: Notice) => `${n.kind}|${n.at ?? ""}|${n.message}`;
+const noticeKey = (n: Notice) => `${n.kind}|${n.at ?? ""}|${n.url ?? ""}|${n.message}`;
 
 export class AgentClient {
   private version = 0;
@@ -40,6 +49,7 @@ export class AgentClient {
   private lastHeartbeat = -Infinity;
   private abort = new AbortController();
   private stopped = false;
+  private needSync = true;
   private loop?: Promise<void>;
 
   constructor(private readonly o: AgentClientOptions) {}
@@ -138,19 +148,26 @@ export class AgentClient {
     while (!this.stopped) {
       try {
         const r = await fetch(
-          `${this.o.baseUrl}/v1/session?after=${this.version}&timeout=${timeout}`,
+          `${this.o.baseUrl}/v1/session?after=${this.version}&timeout=${timeout}&approvals=1`,
           // A hung agent must not stall the loop forever.
           { signal: AbortSignal.any([this.abort.signal, AbortSignal.timeout((timeout + 1) * 2000)]) },
         );
         if (!r.ok) {
           throw new Error(`status ${r.status}`);
         }
-        this.apply((await r.json()) as LocalSession);
+        const s = (await r.json()) as LocalSession;
+        // Other extensions read the launch data through the commands. They must not see it before Git is set up.
+        if (s.claimed && this.needSync) {
+          this.needSync = false;
+          await this.o.beforeExpose?.().catch(() => undefined);
+        }
+        this.apply(s);
         backoff = min;
       } catch {
         if (this.stopped) {
           return;
         }
+        this.needSync = true;
         await new Promise<void>((resolve) => {
           const onAbort = () => (clearTimeout(t), resolve());
           const t = setTimeout(() => {
