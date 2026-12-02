@@ -159,6 +159,7 @@ func (h *Handler) modifyResponse(resp *http.Response) error {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusNotFound:
 		st.result = resultUpstreamDenied
 		h.replaceWithError(resp, st, h.upstreamDeniedMessage(st))
+		h.setApproveHeader(resp.Header, st)
 		return nil
 	case resp.StatusCode >= 300 && resp.StatusCode < 400:
 		st.result = resultUpstreamDenied
@@ -198,6 +199,14 @@ func (h *Handler) upstreamDeniedMessage(st *reqState) string {
 		return gitapi.OtherRepositoryMessage(st.prov.DisplayName, st.sessionRepo, st.t.Host, st.t.Repo)
 	}
 	return fmt.Sprintf("%s/%s: not found, or your %s account has no access", st.t.Host, gitapi.NormalizeRepo(st.t.Repo), st.prov.DisplayName)
+}
+
+// setApproveHeader tells the agent where the user can approve the repository, when an approval would let the
+// request through (an account exists and the mode allows it).
+func (h *Handler) setApproveHeader(hd http.Header, st *reqState) {
+	if st.cred == nil && st.connected && st.approval != "" {
+		hd.Set(gitapi.ApproveHeader, gitapi.ApproveURL(h.landingURL, st.session, st.t.Host, st.t.Repo))
+	}
 }
 
 // upstreamFailed answers when the provider host cannot be reached. No header went out yet.
@@ -292,6 +301,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		msg := resp.Message
 		if msg == "" {
 			msg = "EduIDE does not allow this Git request."
+		}
+		if resp.Reason == gitapi.ReasonPushRule {
+			h.setApproveHeader(w.Header(), st)
 		}
 		writeGitError(w, t, st.form, http.StatusForbidden, msg)
 		h.finish(st, resp.Reason)

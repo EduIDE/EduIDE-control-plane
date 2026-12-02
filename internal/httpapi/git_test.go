@@ -44,6 +44,14 @@ func gitEnv(t *testing.T) (*env, *int) {
 		_, _ = w.Write([]byte(`{"id":7,"username":"gitty","name":"Gitty G"}`))
 	})
 	mux.HandleFunc("POST /oauth/revoke", func(w http.ResponseWriter, _ *http.Request) { revokes++ })
+	mux.HandleFunc("GET /api/v4/projects", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+gitAccess || r.URL.Query().Get("search") == "boom" {
+			w.WriteHeader(500)
+			_, _ = w.Write([]byte("<b>" + gitAccess + "</b>"))
+			return
+		}
+		_, _ = w.Write([]byte(`[{"path_with_namespace":"o/` + r.URL.Query().Get("search") + `","visibility":"private","last_activity_at":"2026-12-01T10:00:00Z"}]`))
+	})
 	fake := httptest.NewServer(mux)
 	t.Cleanup(fake.Close)
 

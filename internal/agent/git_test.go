@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/EduIDE/EduIDE-control-plane/internal/agentapi"
 	"github.com/EduIDE/EduIDE-control-plane/internal/gitapi"
 )
 
@@ -210,4 +211,65 @@ func TestGitPostsStreamWholeAnswers(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestApprovalHeaderBecomesOneNoticePerLink(t *testing.T) {
+	landing := "https://ide.example.org"
+	link := gitapi.ApproveURL(landing, "s1", "github.com", "o/second")
+	other := gitapi.ApproveURL(landing, "s1", "github.com", "o/third")
+	var send string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(gitapi.ApproveHeader, send)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer up.Close()
+	a := gitAgent(t, up.URL, true)
+	get := func(l string) *httptest.ResponseRecorder {
+		send = l
+		return do(t, a.LocalHandler(), "GET", "/git/github.com/o/second.git/info/refs?service=git-upload-pack", "", nil)
+	}
+	notices := func() []string {
+		s, _ := a.snapshot()
+		var out []string
+		for _, n := range deref(s.Notices) {
+			if n.Kind == agentapi.GitApproval {
+				out = append(out, *n.Url+" | "+n.Message)
+			}
+		}
+		return out
+	}
+
+	if rec := get(link); rec.Header().Get(gitapi.ApproveHeader) != "" {
+		t.Error("the header reaches git")
+	}
+	get(link)
+	get(link)
+	if got := notices(); len(got) != 1 || !strings.HasPrefix(got[0], link+" | ") || !strings.Contains(got[0], "https://github.com/o/second") {
+		t.Fatalf("one notice per link: %q", got)
+	}
+	get(other)
+	if len(notices()) != 2 {
+		t.Errorf("another repository: %q", notices())
+	}
+	for _, bad := range []string{"", "https://evil.example.org/?session=s1", "https://ide.example.org.evil.test/?x=1", "javascript:alert(1)", "/relative", "https://ide.example.org/" + strings.Repeat("a", 900)} {
+		get(bad)
+	}
+	if len(notices()) != 2 {
+		t.Errorf("a foreign link was queued: %q", notices())
+	}
+}
+
+func TestNotifyRefusesGitApproval(t *testing.T) {
+	a := gitAgent(t, "", true)
+	rec := do(t, a.ControlHandler(), "POST", "/v1/notify", `{"kind":"git-approval","message":"x","url":"https://evil.example.org"}`, bearer)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("%d", rec.Code)
+	}
+}
+
+func deref[T any](p *[]T) []T {
+	if p == nil {
+		return nil
+	}
+	return *p
 }

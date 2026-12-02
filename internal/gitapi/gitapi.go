@@ -14,6 +14,9 @@ const (
 	AuthorizePath = "/internal/v1/git/authorize"
 	// InstanceHeader carries the instance name from the agent to the git-proxy.
 	InstanceHeader = "X-EduIDE-Instance"
+	// ApproveHeader carries the approval link on a refusal that an approval would resolve, from the git-proxy to the
+	// agent, which turns it into a notice in the IDE and never forwards it to git.
+	ApproveHeader = "X-EduIDE-Git-Approve"
 	// ProxyTokenHeader carries the secret only the git-proxy holds, from the git-proxy to the internal listener. The
 	// instance token alone is not enough there: it is readable in the HTTPRoute of the session.
 	ProxyTokenHeader = "X-EduIDE-Git-Proxy-Token" // #nosec G101 -- a header name, not a credential
@@ -134,19 +137,20 @@ func ConnectMessage(displayName, landingURL string) string {
 
 // ApproveURL is the landing page link that lets the user approve a repository for one session. The landing page
 // shows session and repository and needs an explicit click and the user's login. The link holds no secret.
-// access is "read" or "write".
-func ApproveURL(landingURL, session, host, repo, access string) string {
+// An approval always grants read and write, so the link always says so.
+func ApproveURL(landingURL, session, host, repo string) string {
 	return strings.TrimRight(landingURL, "/") + "/?session=" + url.QueryEscape(session) +
-		"&approveRepo=" + url.QueryEscape("https://"+host+"/"+NormalizeRepo(repo)) + "&access=" + access
+		"&approveRepo=" + url.QueryEscape("https://"+host+"/"+NormalizeRepo(repo)) + "&access=write"
 }
 
-// ApproveMessage is what a user sees when approving the repository for the session could help.
-func ApproveMessage(landingURL, session, host, repo, access string) string {
+// ApproveMessage is what a user sees when approving the repository for the session could help. kind is the
+// request that was refused (KindRead or KindPush); it only picks the wording.
+func ApproveMessage(landingURL, session, host, repo, kind string) string {
 	verb := "use"
-	if access == "write" {
+	if kind == KindPush {
 		verb = "push to"
 	}
-	return "This session may not " + verb + " " + host + "/" + NormalizeRepo(repo) + " yet. Approve it here: " + ApproveURL(landingURL, session, host, repo, access)
+	return "This session may not " + verb + " " + host + "/" + NormalizeRepo(repo) + " yet. Approve it here: " + ApproveURL(landingURL, session, host, repo)
 }
 
 // OtherRepositoryMessage is shown when an anonymous read of a repository other than the session's fails at the

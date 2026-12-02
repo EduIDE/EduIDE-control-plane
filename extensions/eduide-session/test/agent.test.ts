@@ -122,6 +122,20 @@ test("notices shown once, polls use latest version", async () => {
   await done();
 });
 
+test("git-approval notices keep their link and are shown once per link", async () => {
+  const { agent, notices, done } = await setup();
+  const a: Notice = { kind: "git-approval", message: "Approve access to https://h/o/a for this session?", url: "https://ide.test/?session=s&approveRepo=a" };
+  const b: Notice = { ...a, url: "https://ide.test/?session=s&approveRepo=b" };
+  agent.set({ version: 1, claimed: true, data: {}, notices: [a] });
+  await until(() => notices.length === 1);
+  agent.set({ version: 2, claimed: true, data: {}, notices: [a, b] });
+  await until(() => notices.length === 2);
+  agent.set({ version: 3, claimed: true, data: {}, notices: [a, b] });
+  await until(() => agent.queries.some((q) => q.startsWith("/v1/session?after=3")));
+  assert.deepEqual(notices.map((x) => x.url), [a.url, b.url]);
+  await done();
+});
+
 test("a notice with an end time is not shown again after a reload", async () => {
   const mem = new Map<string, unknown>();
   const store = {

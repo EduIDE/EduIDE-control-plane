@@ -481,3 +481,48 @@ func TestGitIdentityDropsUnsafeProviderValues(t *testing.T) {
 		t.Errorf("nothing usable keeps the identity provider value: %q", got["GIT_USER"])
 	}
 }
+
+func TestListGitProviderRepositories(t *testing.T) {
+	e, _ := gitEnv(t)
+	path := "/git/providers/gl/repositories"
+	if rec := e.do("GET", path, "alice", nil); rec.Code != 409 || codeOf(t, rec) != "git-not-connected" {
+		t.Fatalf("not connected: %d %s", rec.Code, rec.Body)
+	}
+	connectAs(t, e, "alice")
+	rec := e.do("GET", path+"?q=abc", "alice", nil)
+	l := decode[[]GitProviderRepository](t, rec)
+	if rec.Code != 200 || len(l) != 1 || l[0].FullName != "o/abc" || l[0].Url != "https://gitlab.example.org/o/abc" || !l[0].Private {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if rec := e.do("GET", "/git/providers/nope/repositories", "alice", nil); rec.Code != 404 {
+		t.Errorf("unknown provider: %d", rec.Code)
+	}
+	// Bob has no account, whatever Alice connected.
+	if rec := e.do("GET", path, "bob", nil); rec.Code != 409 {
+		t.Errorf("other user: %d", rec.Code)
+	}
+}
+
+func TestListGitProviderRepositoriesHostFailureHidesToken(t *testing.T) {
+	e, _ := gitEnv(t)
+	connectAs(t, e, "alice")
+	rec := e.do("GET", "/git/providers/gl/repositories?q=boom", "alice", nil)
+	if rec.Code != 502 || codeOf(t, rec) != "git-provider-error" || strings.Contains(rec.Body.String(), gitAccess) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestListGitProviderRepositoriesFeatureOffAndRateLimit(t *testing.T) {
+	if rec := newEnv(t).do("GET", "/git/providers/gl/repositories", "alice", nil); rec.Code != 404 {
+		t.Errorf("feature off: %d", rec.Code)
+	}
+	e, _ := gitEnv(t)
+	e.srv.cfg.RateLimit.LaunchesPerMinute = 2
+	var last int
+	for range 4 {
+		last = e.do("GET", "/git/providers/gl/repositories", "alice", nil).Code
+	}
+	if last != 429 {
+		t.Errorf("want 429 after the burst, got %d", last)
+	}
+}

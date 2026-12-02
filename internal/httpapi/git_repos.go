@@ -1,17 +1,20 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 
 	"github.com/EduIDE/EduIDE-control-plane/api/v1alpha1"
 	"github.com/EduIDE/EduIDE-control-plane/internal/config"
+	"github.com/EduIDE/EduIDE-control-plane/internal/gitaccount"
 	"github.com/EduIDE/EduIDE-control-plane/internal/gitapi"
 	"github.com/EduIDE/EduIDE-control-plane/internal/gitpolicy"
 )
@@ -185,4 +188,40 @@ func (s *Server) RemoveGitRepository(w http.ResponseWriter, r *http.Request, nam
 	}
 	slog.InfoContext(r.Context(), "git repository approval removed", "session", sess.Name, "provider", provider, "repository", key, "user", s.userID(user(r).Owner))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// ListGitProviderRepositories lists what the user's account on a provider can reach, for the repository picker of the
+// landing page. The token is read here and sent to the configured host only; neither it nor provider text is returned.
+func (s *Server) ListGitProviderRepositories(w http.ResponseWriter, r *http.Request, name Name, params ListGitProviderRepositoriesParams) {
+	var e gitaccount.Entry
+	if !s.gitProvider(name, &e) {
+		writeProblem(w, problem(CodeNotFound, "no such git provider"))
+		return
+	}
+	owner := user(r).Owner
+	if !s.allowGit("repositories", owner) {
+		writeProblem(w, problem(CodeRateLimited, "too many calls, retry shortly"))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	rec, err := s.git.Token(ctx, owner, name)
+	if errors.Is(err, gitaccount.ErrNotConnected) {
+		writeProblem(w, problem(CodeGitNotConnected, "connect your "+e.Config.DisplayName+" account first"))
+		return
+	}
+	var repos []gitaccount.Repository
+	if err == nil {
+		repos, err = e.Client.Repositories(ctx, rec.AccessToken, strings.TrimSpace(deref(params.Q)))
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "git repository listing failed", "provider", name, "user", s.userID(owner), "error", err.Error())
+		writeProblem(w, problem(CodeGitProviderError, "the Git host did not list the repositories"))
+		return
+	}
+	out := make([]GitProviderRepository, 0, len(repos))
+	for _, x := range repos {
+		out = append(out, GitProviderRepository{FullName: x.FullName, Url: x.URL, Private: x.Private, UpdatedAt: x.UpdatedAt})
+	}
+	writeJSON(w, http.StatusOK, out)
 }

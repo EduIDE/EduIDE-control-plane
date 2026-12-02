@@ -280,3 +280,39 @@ func TestServiceClientSendsTheProxyToken(t *testing.T) {
 		}
 	}
 }
+
+func TestRefusalCarriesTheApproveHeaderOnlyWhenApprovalHelps(t *testing.T) {
+	notFound := rtFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 404, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+	})
+	link := gitapi.ApproveURL("https://landing.test", "s-1", "h.test", "o/r")
+	for _, tc := range []struct {
+		name, query string
+		az          gitapi.AuthorizeResponse
+		want        string
+	}{
+		{"anonymous read, account, approval on", "git-upload-pack", gitapi.AuthorizeResponse{Allow: true, Reason: gitapi.ReasonAnonymousOther, Session: "s-1", Connected: true, ApprovalMode: "write"}, link},
+		{"anonymous read, no account", "git-upload-pack", gitapi.AuthorizeResponse{Allow: true, Reason: gitapi.ReasonAnonymousOther, Session: "s-1"}, ""},
+		{"anonymous read, approvals off", "git-upload-pack", gitapi.AuthorizeResponse{Allow: true, Reason: gitapi.ReasonAnonymousOther, Session: "s-1", Connected: true}, ""},
+		{"push rule, approval helps", "git-receive-pack", gitapi.AuthorizeResponse{Reason: gitapi.ReasonPushRule, Message: "no", Session: "s-1", Connected: true, ApprovalMode: "write"}, link},
+		{"push rule, approval does not help", "git-receive-pack", gitapi.AuthorizeResponse{Reason: gitapi.ReasonPushRule, Message: "no", Session: "s-1"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := New([]config.GitProvider{{Name: "p", Host: "h.test", DisplayName: "Host"}}, "https://landing.test",
+				azFunc(func(context.Context, string, gitapi.AuthorizeRequest) (gitapi.AuthorizeResponse, error) {
+					return tc.az, nil
+				}), notFound, slog.New(slog.DiscardHandler))
+			req := httptest.NewRequest("GET", "/h.test/o/r/info/refs?service="+tc.query, nil)
+			req.Header.Set(gitapi.InstanceHeader, "i")
+			req.Header.Set("Authorization", "Bearer t")
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if got := rec.Header().Get(gitapi.ApproveHeader); got != tc.want {
+				t.Errorf("header %q, want %q (status %d)", got, tc.want, rec.Code)
+			}
+			if !strings.Contains(rec.Body.String(), "ERR") {
+				t.Errorf("no Git error in the answer: %q", rec.Body)
+			}
+		})
+	}
+}

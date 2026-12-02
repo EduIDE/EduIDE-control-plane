@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -13,6 +14,9 @@ import (
 	"github.com/EduIDE/EduIDE-control-plane/internal/agentapi"
 	"github.com/EduIDE/EduIDE-control-plane/internal/gitapi"
 )
+
+// maxApprovalURL keeps the notice message below its 1024 character limit.
+const maxApprovalURL = 800
 
 // gitRoute is the state of the Git path (ADR 0023). A nil route means the feature is off.
 type gitRoute struct {
@@ -56,6 +60,8 @@ func (a *Agent) EnableGit(proxyURL string, hosts []string, landingURL string) er
 			// The Git client in the pod must never be asked for credentials.
 			resp.Header.Del("WWW-Authenticate")
 			resp.Header.Del("Set-Cookie")
+			a.queueApproval(resp.Header.Get(gitapi.ApproveHeader))
+			resp.Header.Del(gitapi.ApproveHeader)
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -67,6 +73,26 @@ func (a *Agent) EnableGit(proxyURL string, hosts []string, landingURL string) er
 	}
 	a.git = &gitRoute{hosts: append([]string{}, hosts...), landing: landingURL, proxy: rp}
 	return nil
+}
+
+// queueApproval turns the approval link of the git-proxy into a notice, once per link (the link names session and
+// repository). A link that does not start with the landing page URL is dropped: the extension opens it in the browser.
+func (a *Agent) queueApproval(link string) {
+	prefix := strings.TrimRight(a.git.landing, "/") + "/"
+	u, err := url.Parse(link)
+	if link == "" || len(link) > maxApprovalURL || prefix == "/" || !strings.HasPrefix(link, prefix) || err != nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if slices.ContainsFunc(a.notices, func(n agentapi.Notice) bool { return n.Kind == agentapi.GitApproval && n.Url != nil && *n.Url == link }) {
+		return
+	}
+	a.notices = append(a.notices, agentapi.Notice{Kind: agentapi.GitApproval, Url: &link, Message: "Approve access to " + u.Query().Get("approveRepo") + " for this session?"})
+	if len(a.notices) > maxNotices {
+		a.notices = a.notices[len(a.notices)-maxNotices:]
+	}
+	a.bump()
 }
 
 // gitHandler serves /git/{host}/{rest...} while the instance is claimed.

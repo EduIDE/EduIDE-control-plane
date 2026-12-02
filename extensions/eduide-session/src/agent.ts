@@ -1,7 +1,9 @@
 export interface Notice {
-  kind: "idle-warning" | "max-warning" | "info";
+  kind: "idle-warning" | "max-warning" | "info" | "git-approval";
   message: string;
   at?: string;
+  // Only with git-approval: the landing page link that approves a repository for this session.
+  url?: string;
 }
 
 export interface LocalSession {
@@ -32,7 +34,7 @@ export interface AgentClientOptions {
 
 const STORE_KEY = "eduide.shownNotices";
 const MAX_REMEMBERED = 32;
-const noticeKey = (n: Notice) => `${n.kind}|${n.at ?? ""}|${n.message}`;
+const noticeKey = (n: Notice) => `${n.kind}|${n.at ?? ""}|${n.url ?? ""}|${n.message}`;
 
 export class AgentClient {
   private version = 0;

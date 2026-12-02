@@ -237,7 +237,7 @@ func (a *authorizeFake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case req.Kind == gitapi.KindPush && approvable:
 			resp = gitapi.AuthorizeResponse{Reason: gitapi.ReasonPushRule, User: "u-123", Session: "s-1",
-				Message: gitapi.ApproveMessage(landing, "s-1", req.Host, req.Repository, "write")}
+				Message: gitapi.ApproveMessage(landing, "s-1", req.Host, req.Repository, gitapi.KindPush)}
 		case req.Kind == gitapi.KindPush:
 			shown := "none"
 			if sr != "" {
@@ -718,7 +718,7 @@ func TestApprovedRepository(t *testing.T) {
 	second := "https://" + host + "/priv/second.git"
 
 	out, err := r.run(dir, "clone", second, "c")
-	want := "remote error: " + gitapi.ApproveMessage(landing, "s-1", host, "priv/second", "read")
+	want := "remote error: " + gitapi.ApproveMessage(landing, "s-1", host, "priv/second", gitapi.KindRead)
 	if err == nil || !strings.Contains(out, want) {
 		t.Fatalf("clone before approval: err=%v\n%s", err, out)
 	}
@@ -740,7 +740,7 @@ func TestApprovedRepository(t *testing.T) {
 
 	r.commit(filepath.Join(dir, "c"), "f", "f")
 	out, err = r.run(filepath.Join(dir, "c"), "push", "origin", "main")
-	wantPush := "remote error: " + gitapi.ApproveMessage(landing, "s-1", host, "priv/second", "write")
+	wantPush := "remote error: " + gitapi.ApproveMessage(landing, "s-1", host, "priv/second", gitapi.KindPush)
 	if err == nil || !strings.Contains(out, wantPush) {
 		t.Fatalf("push with read access: err=%v\n%s", err, out)
 	}

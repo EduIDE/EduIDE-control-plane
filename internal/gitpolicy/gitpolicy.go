@@ -336,7 +336,9 @@ func (h *Handler) decide(ctx context.Context, req gitapi.AuthorizeRequest) (gita
 		approvable := connected && (h.ApprovalMode == config.ApprovalWrite || h.ApprovalMode == config.ApprovalRead && req.Kind == gitapi.KindRead)
 		if req.Kind == gitapi.KindPush {
 			if approvable {
-				return deny(gitapi.ReasonPushRule, gitapi.ApproveMessage(h.LandingURL, sess.Name, req.Host, req.Repository, config.ApprovalWrite)), nil
+				resp := deny(gitapi.ReasonPushRule, gitapi.ApproveMessage(h.LandingURL, sess.Name, req.Host, req.Repository, gitapi.KindPush))
+				resp.Connected, resp.ApprovalMode = true, h.ApprovalMode // the git-proxy builds the link header from these
+				return resp, nil
 			}
 			s := shown
 			if s == "" {

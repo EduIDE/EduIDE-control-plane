@@ -167,8 +167,8 @@ func TestAuthorizeWithApprovals(t *testing.T) {
 			t.Errorf("read: %+v", resp)
 		}
 		resp = ask(r, "o/second", "push")
-		link := gitapi.ApproveURL("https://ide.example.org", "s", "github.com", "o/second", "write")
-		if resp.Allow || !strings.Contains(resp.Message, link) {
+		link := gitapi.ApproveURL("https://ide.example.org", "s", "github.com", "o/second")
+		if resp.Allow || !strings.Contains(resp.Message, link) || !resp.Connected || resp.ApprovalMode != "write" {
 			t.Errorf("push: %+v", resp)
 		}
 	})
@@ -224,13 +224,13 @@ func TestAuthorizeWithApprovals(t *testing.T) {
 }
 
 func TestApproveURL(t *testing.T) {
-	got := gitapi.ApproveURL("https://ide.example.org/", "s-abc", "gitlab.example.org", "/Group/Sub/proj.git", "read")
-	want := "https://ide.example.org/?session=s-abc&approveRepo=https%3A%2F%2Fgitlab.example.org%2FGroup%2FSub%2Fproj&access=read"
+	got := gitapi.ApproveURL("https://ide.example.org/", "s-abc", "gitlab.example.org", "/Group/Sub/proj.git")
+	want := "https://ide.example.org/?session=s-abc&approveRepo=https%3A%2F%2Fgitlab.example.org%2FGroup%2FSub%2Fproj&access=write"
 	if got != want {
 		t.Fatalf("%s", got)
 	}
 	u, _ := url.Parse(got)
-	if u.Query().Get("approveRepo") != "https://gitlab.example.org/Group/Sub/proj" || u.Query().Get("session") != "s-abc" || u.Query().Get("access") != "read" {
+	if u.Query().Get("approveRepo") != "https://gitlab.example.org/Group/Sub/proj" || u.Query().Get("session") != "s-abc" || u.Query().Get("access") != "write" {
 		t.Errorf("%v", u.Query())
 	}
 	if c := config.ApprovalWrite; c != "write" {

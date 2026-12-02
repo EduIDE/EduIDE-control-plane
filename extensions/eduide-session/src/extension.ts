@@ -10,6 +10,16 @@ function show(client: () => AgentClient | undefined, n: Notice) {
     void vscode.window.showInformationMessage(text);
     return;
   }
+  if (n.kind === "git-approval") {
+    const approve = "Approve";
+    void vscode.window.showWarningMessage(text, approve).then((choice) => {
+      // The link opens in the browser tab of the user, never in a frame of this IDE: code in the session could cover a frame.
+      if (choice === approve && n.url && /^https?:\/\//.test(n.url)) {
+        void vscode.env.openExternal(vscode.Uri.parse(n.url));
+      }
+    });
+    return;
+  }
   const action = "I am still here";
   void vscode.window.showWarningMessage(text, action).then((choice) => {
     if (choice === action) {

@@ -9,6 +9,7 @@ import (
 
 // Defines values for NoticeKind.
 const (
+	GitApproval NoticeKind = "git-approval"
 	IdleWarning NoticeKind = "idle-warning"
 	Info        NoticeKind = "info"
 	MaxWarning  NoticeKind = "max-warning"
@@ -17,6 +18,8 @@ const (
 // Valid indicates whether the value is a known member of the NoticeKind enum.
 func (e NoticeKind) Valid() bool {
 	switch e {
+	case GitApproval:
+		return true
 	case IdleWarning:
 		return true
 	case Info:
@@ -68,6 +71,9 @@ type Notice struct {
 	At      *time.Time `json:"at,omitempty"`
 	Kind    NoticeKind `json:"kind"`
 	Message string     `json:"message"`
+
+	// Url Only with `git-approval`: the landing page link that approves the repository. The extension shows it as a button that opens the link in the browser.
+	Url *string `json:"url,omitempty"`
 }
 
 // NoticeKind defines model for Notice.Kind.

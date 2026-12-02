@@ -234,7 +234,7 @@ func (a *Agent) status(w http.ResponseWriter, _ *http.Request) {
 func (a *Agent) notify(w http.ResponseWriter, r *http.Request) {
 	var n agentapi.Notice
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxClaimBytes)).Decode(&n); err != nil ||
-		!n.Kind.Valid() || utf8.RuneCountInString(n.Message) > 1024 {
+		!n.Kind.Valid() || n.Kind == agentapi.GitApproval || utf8.RuneCountInString(n.Message) > 1024 {
 		http.Error(w, "invalid notice", http.StatusBadRequest)
 		return
 	}

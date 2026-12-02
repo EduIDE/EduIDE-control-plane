@@ -259,3 +259,69 @@ func TestExchangeChecksPKCE(t *testing.T) {
 		}
 	}
 }
+
+func repoServer(t *testing.T, h http.HandlerFunc) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestGitHubRepositoriesPagingCapAndFilter(t *testing.T) {
+	var pages atomic.Int32
+	srv := repoServer(t, func(w http.ResponseWriter, r *http.Request) {
+		pages.Add(1)
+		if r.Header.Get("Authorization") != "Bearer tok" || r.URL.Query().Get("sort") != "pushed" {
+			w.WriteHeader(401)
+			return
+		}
+		var items []string
+		for i := range 100 {
+			name := fmt.Sprintf("o/p%s-%d", r.URL.Query().Get("page"), i)
+			if r.URL.Query().Get("page") == "3" && i == 7 {
+				name = "o/NEEDLE"
+			}
+			items = append(items, fmt.Sprintf(`{"full_name":%q,"private":true,"pushed_at":"2026-12-01T10:00:00Z"}`, name))
+		}
+		_, _ = w.Write([]byte("[" + strings.Join(items, ",") + "]"))
+	})
+	p := NewProvider(config.GitProvider{Name: "gh", Type: "github", Host: "github.com"}, "s", Endpoints{API: srv.URL}, nil)
+
+	got, err := p.Repositories(context.Background(), "tok", "needle")
+	if err != nil || len(got) != 1 || got[0].FullName != "o/NEEDLE" || got[0].URL != "https://github.com/o/NEEDLE" || !got[0].Private || pages.Load() != 3 {
+		t.Fatalf("filter: %+v %v pages=%d", got, err, pages.Load())
+	}
+	pages.Store(0)
+	got, _ = p.Repositories(context.Background(), "tok", "")
+	if len(got) != MaxRepositories || pages.Load() != 1 {
+		t.Errorf("cap: %d repositories from %d pages", len(got), pages.Load())
+	}
+	pages.Store(0)
+	if got, _ = p.Repositories(context.Background(), "tok", "nomatch"); len(got) != 0 || pages.Load() != 3 {
+		t.Errorf("no match: %d from %d pages, want 0 from 3", len(got), pages.Load())
+	}
+	if _, err := p.Repositories(context.Background(), "bad", ""); err == nil || strings.Contains(err.Error(), "bad") {
+		t.Errorf("error %v", err)
+	}
+}
+
+func TestGitLabRepositories(t *testing.T) {
+	srv := repoServer(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if r.Header.Get("Authorization") != "Bearer tok" || q.Get("membership") != "true" || q.Get("order_by") != "last_activity_at" || q.Get("search") != "my repo" {
+			w.WriteHeader(400)
+			return
+		}
+		_, _ = w.Write([]byte(`[{"path_with_namespace":"g/sub/a","visibility":"public","last_activity_at":"2026-12-01T10:00:00Z"},
+			{"path_with_namespace":"g/b","visibility":"internal","last_activity_at":"2026-11-01T10:00:00Z"},
+			{"path_with_namespace":"g/..","visibility":"private","last_activity_at":"2026-11-01T10:00:00Z"}]`))
+	})
+	p := NewProvider(config.GitProvider{Name: "gl", Type: "gitlab", Host: "gitlab.example.org"}, "s", Endpoints{API: srv.URL}, nil)
+	got, err := p.Repositories(context.Background(), "tok", "my repo")
+	if err != nil || len(got) != 2 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if got[0].URL != "https://gitlab.example.org/g/sub/a" || got[0].Private || !got[1].Private || got[0].UpdatedAt.IsZero() {
+		t.Errorf("%+v", got)
+	}
+}

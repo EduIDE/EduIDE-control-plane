@@ -52,6 +52,20 @@ type Provider interface {
 	Account(ctx context.Context, accessToken string) (Account, error)
 	// Revoke is best effort: an already revoked token is not an error.
 	Revoke(ctx context.Context, t Token) error
+	// Repositories lists the repositories the account can reach, newest activity first, at most MaxRepositories.
+	// query is a case-insensitive part of the full name.
+	Repositories(ctx context.Context, accessToken, query string) ([]Repository, error)
+}
+
+// MaxRepositories is the size of a repository listing.
+const MaxRepositories = 100
+
+// Repository is one entry of a listing. URL is on the configured host, so it can be used as a GIT_URI.
+type Repository struct {
+	FullName  string
+	URL       string
+	Private   bool
+	UpdatedAt time.Time
 }
 
 // Endpoints are the base URLs of a provider; tests point them at a fake.
