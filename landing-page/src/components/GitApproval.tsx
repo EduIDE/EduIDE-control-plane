@@ -77,11 +77,13 @@ export const GitApproval = ({ api, request, providers }: GitApprovalProps): Reac
         try {
             const { data, error } = await api.client.PUT('/sessions/{name}/git/repositories', {
                 params: { path: { name: session } },
-                body: { repository: request.repository, access: request.access }
+                body: { repository: request.repository, access: 'write' }
             });
             setOutcome(data ? { kind: 'approved' } : { kind: 'failed', code: codeOf(error) });
             if (data) {
                 await loadRepos();
+                // Only a tab the IDE opened can close itself; otherwise the text tells the user to go back.
+                window.close();
             }
         } catch {
             setOutcome({ kind: 'failed', code: 'unreachable' });
@@ -128,7 +130,7 @@ export const GitApproval = ({ api, request, providers }: GitApprovalProps): Reac
                 <dt>{t('git.approve.repo')}</dt>
                 <dd data-testid='approve-repository'>{request.repository}</dd>
                 <dt>{t('git.approve.access')}</dt>
-                <dd data-testid='approve-access'>{t(request.access === 'write' ? 'git.approve.write' : 'git.approve.read')}</dd>
+                <dd data-testid='approve-access'>{t('git.approve.write')}</dd>
             </dl>
             <p className='sub'>{t('git.approve.warn')}</p>
             {(blocked ?? failed) && (

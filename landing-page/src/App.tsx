@@ -180,7 +180,14 @@ function App({ config, api, user, logoutUrl }: AppProps): React.JSX.Element {
     };
 
     return (
-        <Shell config={config} user={user} logoutUrl={logoutUrl} admin={admin} onMenuOpen={checkAdmin}>
+        <Shell
+            config={config}
+            user={user}
+            logoutUrl={logoutUrl}
+            admin={admin}
+            onMenuOpen={checkAdmin}
+            git={{ api, providers, onChange: reloadProviders }}
+        >
             {approval ? (
                 <GitApproval api={api} request={approval} providers={providers} />
             ) : gate && !launch ? (
@@ -212,7 +219,6 @@ function App({ config, api, user, logoutUrl }: AppProps): React.JSX.Element {
                     onStartRow={startRow}
                     onReconnect={reload}
                     providers={providers}
-                    onProvidersChange={reloadProviders}
                 />
             )}
         </Shell>

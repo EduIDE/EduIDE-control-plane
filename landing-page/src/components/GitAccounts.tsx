@@ -13,10 +13,11 @@ interface GitAccountsProps {
     providers: GitProvider[];
     /** The list changed on the server (a disconnect): load it again. */
     onChange: () => void;
+    onClose: () => void;
 }
 
-/** One row per provider: connect, or the account login with disconnect. Shown only when the deployment has providers. */
-export const GitAccounts = ({ api, providers, onChange }: GitAccountsProps): React.JSX.Element | undefined => {
+/** Dialog of the profile menu: one row per provider, connect, or the account login with disconnect. */
+export const GitAccounts = ({ api, providers, onChange, onClose }: GitAccountsProps): React.JSX.Element | undefined => {
     const { t } = useI18n();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>();
@@ -45,49 +46,64 @@ export const GitAccounts = ({ api, providers, onChange }: GitAccountsProps): Rea
     };
 
     return (
-        <section aria-labelledby='git-accounts' data-testid='git-accounts'>
-            <h2 id='git-accounts'>{t('git.title')}</h2>
-            <p className='sub'>{t('git.intro')}</p>
-            <p className='sub'>{t('git.logged')}</p>
-            {error && (
-                <div className='alert danger' role='alert'>
-                    {error}
+        <>
+            <Dialog label={t('git.title')} onClose={onClose}>
+                <div className='dlg-head'>
+                    <div>
+                        <div className='title'>{t('git.title')}</div>
+                    </div>
+                    <button className='icon-btn' aria-label={t('close')} onClick={onClose}>
+                        <X aria-hidden />
+                    </button>
                 </div>
-            )}
-            <ul className='git-rows'>
-                {providers.map(p => (
-                    <li key={p.name} className='git-row' data-testid={`git-provider-${p.name}`}>
-                        <div className='meta'>
-                            <div className='title'>{p.displayName}</div>
-                            <div className='sub'>
-                                {p.connected ? t('git.connectedAs', { login: p.login ?? '' }) : t('git.notConnected')}
-                            </div>
+                <div className='dlg-body' data-testid='git-accounts'>
+                    <p className='sub' style={{ margin: 0 }}>
+                        {t('git.intro')}
+                    </p>
+                    <p className='sub' style={{ margin: 0 }}>
+                        {t('git.logged')}
+                    </p>
+                    {error && (
+                        <div className='alert danger' role='alert'>
+                            {error}
                         </div>
-                        {p.connected ? (
-                            <button
-                                className='btn'
-                                data-testid='git-disconnect'
-                                aria-label={t('git.disconnectLabel', { name: p.displayName })}
-                                onClick={() => setDisconnecting(p)}
-                            >
-                                <Unlink aria-hidden />
-                                {t('git.disconnect')}
-                            </button>
-                        ) : (
-                            <button
-                                className='btn primary'
-                                data-testid='git-connect'
-                                disabled={busy}
-                                aria-label={t('git.connectLabel', { name: p.displayName })}
-                                onClick={() => connect(p).catch(console.error)}
-                            >
-                                <Link2 aria-hidden />
-                                {t('git.connect')}
-                            </button>
-                        )}
-                    </li>
-                ))}
-            </ul>
+                    )}
+                    <ul className='git-rows' style={{ margin: 0 }}>
+                        {providers.map(p => (
+                            <li key={p.name} className='git-row' data-testid={`git-provider-${p.name}`}>
+                                <div className='meta'>
+                                    <div className='title'>{p.displayName}</div>
+                                    <div className='sub'>
+                                        {p.connected ? t('git.connectedAs', { login: p.login ?? '' }) : t('git.notConnected')}
+                                    </div>
+                                </div>
+                                {p.connected ? (
+                                    <button
+                                        className='btn'
+                                        data-testid='git-disconnect'
+                                        aria-label={t('git.disconnectLabel', { name: p.displayName })}
+                                        onClick={() => setDisconnecting(p)}
+                                    >
+                                        <Unlink aria-hidden />
+                                        {t('git.disconnect')}
+                                    </button>
+                                ) : (
+                                    <button
+                                        className='btn primary'
+                                        data-testid='git-connect'
+                                        disabled={busy}
+                                        aria-label={t('git.connectLabel', { name: p.displayName })}
+                                        onClick={() => connect(p).catch(console.error)}
+                                    >
+                                        <Link2 aria-hidden />
+                                        {t('git.connect')}
+                                    </button>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            </Dialog>
             {disconnecting && (
                 <Dialog label={t('git.disconnectTitle', { name: disconnecting.displayName })} onClose={() => setDisconnecting(undefined)}>
                     <div className='dlg-head'>
@@ -118,6 +134,6 @@ export const GitAccounts = ({ api, providers, onChange }: GitAccountsProps): Rea
                     </div>
                 </Dialog>
             )}
-        </section>
+        </>
     );
 };

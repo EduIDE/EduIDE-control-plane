@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Api } from './api';
@@ -73,18 +73,29 @@ afterEach(() => {
     sessionStorage.clear();
 });
 
-describe('Git accounts section', () => {
-    it('shows the providers on the home page', async () => {
+describe('Git accounts on the home page', () => {
+    it('offers to connect on the home page and keeps the accounts behind the profile menu', async () => {
         setup('');
-        await screen.findByRole('heading', { name: 'Git accounts' });
+        await screen.findByRole('heading', { name: 'Your repositories' });
         screen.getByRole('button', { name: 'Connect GitHub' });
+        fireEvent.click(screen.getByTestId('account-button'));
+        fireEvent.click(await screen.findByTestId('menu-git'));
+        within(screen.getByRole('dialog', { name: 'Git accounts' })).getByText('Not connected');
+    });
+
+    it('lists the repositories of a connected account', async () => {
+        const { get } = setup('', { providers: [{ ...provider, connected: true, login: 'alex' }] });
+        await waitFor(() => expect(get).toHaveBeenCalledWith('/git/providers/{name}/repositories', expect.anything()));
+        await screen.findByRole('searchbox', { name: 'Search repositories' });
     });
 
     it('is absent when the service lists no provider (or is too old)', async () => {
         const { get } = setup('', { providers: [] });
         await waitFor(() => expect(get).toHaveBeenCalledWith('/git/providers'));
         await screen.findByRole('button', { name: 'Start Java 17' });
-        expect(screen.queryByRole('heading', { name: 'Git accounts' })).toBeNull();
+        expect(screen.queryByRole('heading', { name: 'Your repositories' })).toBeNull();
+        fireEvent.click(screen.getByTestId('account-button'));
+        expect(screen.queryByTestId('menu-git')).toBeNull();
     });
 });
 
