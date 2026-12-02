@@ -244,18 +244,20 @@ func TestGitConnectAndCallbackAreRateLimited(t *testing.T) {
 	}
 }
 
-func TestGitListAndDisconnectAreRateLimited(t *testing.T) {
+func TestGitDisconnectIsRateLimitedButListIsNot(t *testing.T) {
 	e, _ := gitEnv(t)
 	e.srv.cfg.RateLimit.LaunchesPerMinute = 3
 	n := e.srv.cfg.RateLimit.LaunchesPerMinute
-	for _, call := range []struct{ method, path string }{{"GET", "/git/providers"}, {"DELETE", "/git/providers/gl"}} {
-		var last *httptest.ResponseRecorder
-		for range n + 1 {
-			last = e.do(call.method, call.path, "alice", nil)
-		}
-		if last.Code != 429 {
-			t.Errorf("%s %s: %d", call.method, call.path, last.Code)
-		}
+	var list, del *httptest.ResponseRecorder
+	for range n + 1 {
+		list = e.do("GET", "/git/providers", "alice", nil)
+		del = e.do("DELETE", "/git/providers/gl", "alice", nil)
+	}
+	if list.Code != 200 {
+		t.Errorf("list must not be limited: %d", list.Code)
+	}
+	if del.Code != 429 {
+		t.Errorf("disconnect: %d", del.Code)
 	}
 }
 

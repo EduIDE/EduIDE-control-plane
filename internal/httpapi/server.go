@@ -223,7 +223,7 @@ func (s *Server) allowLaunch(owner string) (ok bool) {
 	return ok
 }
 
-// allowGit rate limits the Git account calls of one user per kind ("connect", "callback", "preflight", "approve", "list",
+// allowGit rate limits the Git account calls of one user per kind ("connect", "callback", "preflight", "approve",
 // "disconnect"), with the per-user launch rate. The kinds have separate buckets, so the landing page's preflight cannot starve a connect.
 func (s *Server) allowGit(kind, owner string) bool {
 	s.mu.Lock()

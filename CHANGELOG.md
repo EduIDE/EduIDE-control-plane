@@ -32,7 +32,7 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 ### Fixed
 
 - git-proxy: a push whose body starts more than 2 seconds after the headers got an empty `200` and never reached the provider (the peek used the connection read deadline, which cancels the request); the peek now uses a timer and the body reader waits for it. A transfer cut after the answer began is logged and counted (`result` `aborted`, also in `eduide_gitproxy_requests_total`), and ReverseProxy errors go to the structured log. `1xx` answers of a provider are dropped, so their headers cannot bypass the response allowlist
-- Git accounts: the refresh lock lasts 90 seconds, longer than the refresh timeout plus the retries of the store, so a slow API server no longer lets a second replica present the same refresh token. `GET /git/providers` and `DELETE /git/providers/{name}` are rate limited like the other Git endpoints
+- Git accounts: the refresh lock lasts 90 seconds, longer than the refresh timeout plus the retries of the store, so a slow API server no longer lets a second replica present the same refresh token. `DELETE /git/providers/{name}` is rate limited like the other Git endpoints (the provider list is not, so the page keeps its Git accounts section on reloads)
 
 ## [0.2.5] - 2026-11-25
 

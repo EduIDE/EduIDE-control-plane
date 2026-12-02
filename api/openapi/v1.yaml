@@ -336,6 +336,11 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: "#/components/schemas/Problem"}
+        "429":
+          description: Too many calls (`rate-limited`).
+          content:
+            application/problem+json:
+              schema: {$ref: "#/components/schemas/Problem"}
         default: {$ref: "#/components/responses/Problem"}
   /git/providers/{name}/connect:
     parameters:

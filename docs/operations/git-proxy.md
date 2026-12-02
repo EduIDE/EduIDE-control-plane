@@ -48,7 +48,7 @@ Raise `gitProxy.resources.limits.memory` when a pod is killed for memory (`OOMKi
 | `eduide_gitproxy_bytes_total{provider,direction}` | `in` is client to provider (pushes), `out` is provider to client |
 | `eduide_gitproxy_upstream_seconds{provider,kind}` | Duration of a forwarded request |
 
-A rise of `unavailable` means the service internal port is not reachable.
+A rise of `unavailable` means the service internal port is not reachable, or the service rejects the proxy token (git-proxy log `authorize call: status 403`): check that both pods mount the same `<release>-git-proxy-token`.
 A rise of `upstream-error` for one provider means that host is down or not reachable from the cluster.
 
 ## Logs
@@ -70,7 +70,7 @@ Tokens and bodies are never logged.
 | 404 on `/git/...` | The pod has no Git settings: it was claimed before the pool replaced it after a config change, or `gitAccounts.proxyURL` is empty | `kubectl get pod <pod> -o yaml` shows `AGENT_GIT_PROXY_URL` in the agent container. The pool replaces idle pods after a change of the Git settings (they are part of the pod hash), so wait for the roll or start a new session. A deployment without providers keeps its hash, so an upgrade replaces nothing |
 | 403 on `/git/...` | The instance is not claimed | Expected for idle instances |
 | 502 `git proxy unavailable` | git-proxy is down, or a NetworkPolicy blocks session pods | `kubectl -n <ns> get pods -l app.kubernetes.io/component=git-proxy`. Check the policy `session-to-git-proxy` and that the CNI enforces it. Agent log: `git proxy unreachable` |
-| `remote error: EduIDE cannot check your access right now` | The service internal port is not reachable, or the service returns errors (git-proxy log: `git authorize unavailable`) | Check the policy `service-internal`, the service `internal` port (`kubectl -n <ns> get svc <release>-eduide-control-plane-service`), and the service logs. Both service replicas serve it |
+| `remote error: EduIDE cannot check your access right now` | The service internal port is not reachable, or the service returns errors (git-proxy log: `git authorize unavailable`), or the service rejects the proxy token (git-proxy log `authorize call: status 403`) | Check that both pods mount the same `<release>-git-proxy-token`, the policy `service-internal`, the service `internal` port (`kubectl -n <ns> get svc <release>-eduide-control-plane-service`), and the service logs. Both service replicas serve it |
 | `remote error: <displayName> is not reachable right now` | The provider host is down or egress is blocked | Check the policy `git-proxy` egress (DNS, HTTPS, deny list) and the provider status page |
 | `remote error: Connect your <displayName> account ...` | No account, or the account was revoked at the host | The user connects on the landing page. A new connection takes effect within 3 seconds, a disconnect within 5 |
 | `remote error: EduIDE uses your <displayName> account only for the repository this session was started with` | A private repository other than the session repository, with approvals off (`gitAccounts.approval.mode: off`) | Start a session from that repository, or turn approvals on. This is the credential rule, not a fault |

@@ -37,10 +37,6 @@ func (s *Server) gitRedirectURI() string {
 }
 
 func (s *Server) ListGitProviders(w http.ResponseWriter, r *http.Request) {
-	if !s.allowGit("list", user(r).Owner) {
-		writeProblem(w, problem(CodeRateLimited, "too many calls, retry shortly"))
-		return
-	}
 	out := []GitProvider{}
 	if s.git != nil {
 		for _, p := range s.git.Providers() {

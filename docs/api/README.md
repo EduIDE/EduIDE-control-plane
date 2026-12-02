@@ -29,7 +29,7 @@ Since [0023](../adr/0023-git-accounts-and-git-proxy.md), tag `git`. All endpoint
 | `listGitProviders` `GET /git/providers` | none | `[{name, type, host, displayName, connected, login?}]` | |
 | `connectGitProvider` `POST /git/providers/{name}/connect` | `{returnTo?}` (relative path) | `{authorizeUrl}` | `not-found`, `invalid-input`, `rate-limited` |
 | `gitCallback` `POST /git/callback` | `{state, code}` or `{state, error}` | `{provider, login, returnTo}` | `git-invalid-state`, `git-state-expired`, `git-denied`, `git-provider-error` (502), `rate-limited`, `invalid-input` |
-| `disconnectGitProvider` `DELETE /git/providers/{name}` | none | 204 | `not-found` |
+| `disconnectGitProvider` `DELETE /git/providers/{name}` | none | 204 | `not-found`, `rate-limited` |
 | `gitPreflight` `POST /git/preflight` | `{gitUri}` | `{result: ok\|connect\|no-access\|not-a-provider\|unknown, provider?{name, displayName}}` | `invalid-input`, `rate-limited` |
 | `listGitRepositories` `GET /sessions/{name}/git/repositories` | none | `{mode, maxPerSession, sessionRepository?, approved: [{repository, access, approvedAt}]}` | `not-found` |
 | `approveGitRepository` `PUT /sessions/{name}/git/repositories` | `{repository, access: read\|write}` | `{repository, access, approvedAt}` | `git-approval-disabled`, `git-access-not-allowed`, `git-approval-limit`, `git-not-a-provider`, `git-not-connected`, `invalid-input`, `not-found`, `rate-limited` |

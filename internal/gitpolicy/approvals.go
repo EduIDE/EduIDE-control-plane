@@ -65,7 +65,11 @@ func (s Store) List(ctx context.Context, session string) ([]Approval, error) {
 // same time: an update conflict or a lost create race starts over with a fresh read.
 func (s Store) change(ctx context.Context, sess *v1alpha1.IDESession, f func([]Approval) ([]Approval, error)) error {
 	retriable := func(err error) bool { return apierrors.IsConflict(err) || apierrors.IsAlreadyExists(err) }
-	return retry.OnError(retry.DefaultRetry, retriable, func() error {
+	// Every loser of a round starts over, so the tries must cover the writers of one session at once: the default
+	// of 5 failed with 8.
+	tries := retry.DefaultRetry
+	tries.Steps = 20
+	return retry.OnError(tries, retriable, func() error {
 		sec := &corev1.Secret{}
 		err := s.C.Get(ctx, s.key(sess.Name), sec)
 		exists := err == nil

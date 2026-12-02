@@ -145,12 +145,13 @@ for v in "$cp"/ci/*-values.yaml; do
   [ "$(helm template r "$cp" -f "$v" -n ns --set gitAccounts.proxyToken.secretName=own | yq 'select(.kind == "Secret" and .metadata.name == "r-eduide-control-plane-git-proxy-token") | .metadata.name' | wc -l | tr -d ' ')" = "0" ] || fail "an own proxy token Secret is not respected ($v)"
   # lookup returns nothing in helm template, so the reuse guard is checked in the source: an existing Secret without a token key gets a new token.
   grep -q 'and $existing $existing.data (index $existing.data "token")' "$cp/templates/git-proxy-token-secret.yaml" || fail "the proxy token Secret reuses an existing Secret without a token key ($v)"
-  grep -q 'required (printf "Secret %s exists without a key' "$cp/templates/git-accounts-key-secret.yaml" || fail "the account key Secret renders an empty key ($v)"
+  grep -q 'if $existing }}{{ required (printf "Secret %s exists without a key' "$cp/templates/git-accounts-key-secret.yaml" || fail "the account key Secret renders an empty key ($v)"
   # Git accounts without NetworkPolicies are refused, unless the risk is acknowledged.
   msg=$(helm template r "$cp" -f "$v" -n ns --set networkPolicy.enabled=false 2>&1 || true)
   grep -q 'Git accounts need networkPolicy.enabled' <<<"$msg" || fail "git accounts render without NetworkPolicies ($v)"
   helm template r "$cp" -f "$v" -n ns --set networkPolicy.enabled=false --set networkPolicy.allowDisabledWithGit=true >/dev/null || fail "allowDisabledWithGit does not allow disabled NetworkPolicies ($v)"
   helm template r "$cp" -f "$v" -n ns --set config.gitAccounts=null --set networkPolicy.enabled=false >/dev/null || fail "disabled NetworkPolicies are refused without git accounts ($v)"
+  if helm template r "$cp" -f "$v" -n ns --set-string networkPolicy.allowDisabledWithGit=false >/dev/null 2>&1; then fail "a string for allowDisabledWithGit is accepted ($v)"; fi
   echo "$out" | yq -e 'select(.kind == "Secret" and .metadata.name == "r-eduide-control-plane-git-accounts-key")' >/dev/null || fail "git accounts key Secret missing ($v)"
   [ "$(echo "$svc" | yq -p=json '[.[] | select(.resources[0] == "secrets") | .verbs[]] | sort | join(",")')" = "create,delete,get,list,patch,update" ] || fail "service Secret verbs with git accounts ($v)"
   nogit=$(helm template r "$cp" -f "$v" -n ns --set config.gitAccounts=null)
