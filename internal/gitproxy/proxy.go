@@ -362,6 +362,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.finish(st, resp.Reason)
 	}()
 	h.rp.ServeHTTP(&final{ResponseWriter: w, closeConn: w.Header().Get("Connection") == "close"}, r.WithContext(context.WithValue(ctx, stateKey{}, st)))
+	// A provider can end its answer cleanly in reaction to the cut. The transfer is still incomplete, so the client
+	// must see a broken connection and not a finished answer.
+	if st.idleCut.Load() && st.result == resultOK {
+		panic(http.ErrAbortHandler)
+	}
 	aborted = false
 	if st.result == "" { // the client went away before an answer
 		st.result = resultUpstreamError

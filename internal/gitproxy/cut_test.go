@@ -105,6 +105,54 @@ func TestAbortedAnswerIsLogged(t *testing.T) {
 	}
 }
 
+// cleanEndOnCancel is a provider whose answer ends without an error at the moment the request is cancelled, as a
+// provider does that closes its answer in reaction to the cut.
+type cleanEndOnCancel struct{}
+
+func (cleanEndOnCancel) RoundTrip(r *http.Request) (*http.Response, error) {
+	_, _ = io.Copy(io.Discard, r.Body)
+	pr, pw := io.Pipe()
+	go func() {
+		_, _ = pw.Write([]byte("0008abcd"))
+		<-r.Context().Done()
+		_ = pw.Close()
+	}()
+	return &http.Response{StatusCode: 200, ProtoMajor: 1, ProtoMinor: 1, Header: http.Header{"Content-Type": {"application/x-git-receive-pack-result"}}, Body: pr, Request: r}, nil
+}
+
+// A stalled transfer counts as cut even when the provider ends its answer cleanly at the moment of the cut.
+func TestIdleCutWithCleanEndIsAborted(t *testing.T) {
+	var logs syncBuffer
+	aborted := telemetry.GitProxyRequests.WithLabelValues("p", gitapi.KindPush, resultAborted)
+	before := testutil.ToFloat64(aborted)
+	h := New([]config.GitProvider{{Name: "p", Host: "h.test", DisplayName: "Host"}}, "https://landing.test", anonymous(), cleanEndOnCancel{}, slog.New(slog.NewTextHandler(&logs, nil)))
+	h.idle = 200 * time.Millisecond
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	req, _ := http.NewRequest("POST", srv.URL+"/h.test/o/r/git-receive-pack", strings.NewReader("0000"))
+	req.Header.Set(gitapi.InstanceHeader, "i")
+	req.Header.Set("Authorization", "Bearer t")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("client error: %v", err)
+	}
+	_, err = io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if err == nil {
+		t.Error("the client must see the cut")
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for !strings.Contains(logs.String(), "result=aborted") && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if l := logs.String(); !strings.Contains(l, "result=aborted") {
+		t.Errorf("no log line for the cut push: %q", l)
+	}
+	if got := testutil.ToFloat64(aborted) - before; got != 1 {
+		t.Errorf("aborted counter rose by %v, want 1", got)
+	}
+}
+
 // An informational answer of the provider does not carry its headers to the client.
 func TestInformationalAnswerIsDropped(t *testing.T) {
 	srv := idleRig(t, time.Minute, 0, func(w http.ResponseWriter, r *http.Request) {
