@@ -50,7 +50,13 @@ export const GitAccounts = ({ api, providers, onChange, onClose }: GitAccountsPr
             <Dialog label={t('git.title')} onClose={onClose}>
                 <div className='dlg-head'>
                     <div>
-                        <div className='title'>{t('git.title')}</div>
+                        <div className='title'>
+                            {t('git.title')}{' '}
+                            <span className='tag' title={t('git.experimental.hint')}>
+                                {t('git.experimental')}
+                            </span>
+                        </div>
+                        <div className='sub'>{t('git.experimental.hint')}</div>
                     </div>
                     <button className='icon-btn' aria-label={t('close')} onClick={onClose}>
                         <X aria-hidden />

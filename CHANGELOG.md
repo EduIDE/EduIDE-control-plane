@@ -6,6 +6,7 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 
 ### Added
 
+- Git accounts are marked as experimental for users: the repository list and the "Git accounts" dialog on the landing page carry an "Experimental" tag
 - Git accounts ([ADR 0023](docs/adr/0023-git-accounts-and-git-proxy.md)): users connect a GitHub or GitLab account through the new endpoints `GET /git/providers`, `POST /git/providers/{name}/connect`, `POST /git/callback` and `DELETE /git/providers/{name}` (OpenAPI 1.2.0). The flow needs no cookie: the Git host redirects to the landing page route `https://<hosts.service>/git/callback`, and the landing page posts `code` and `state` with the user's token. The token stays in the control plane, in one encrypted Secret per user and provider. The feature is off without `gitAccounts.providers` in the config
 - Config `gitAccounts` (providers, `inactivityExpiry`, `encryptionKeyFile`, `proxyURL`, `internalURL`, `approval.mode` and `maxPerSession`, and `providers[].caFile` for a self-hosted Git host with a private CA); chart values `config.gitAccounts`, `gitAccounts.encryptionKey` (a generated key Secret), `config.gitAccounts.approval`, `caConfigMapRef`, `gitProxy.*` and `networkPolicy.gitProxyEgressExtra` (default empty; git-proxy egress to a provider inside the cluster, used by the e2e), and the Secret rights of the service Role that the feature needs
 - Provider hosts count as allowed hosts for the key `GIT_URI` only, not for other `HTTPSURL` keys such as `ARTEMIS_URL`

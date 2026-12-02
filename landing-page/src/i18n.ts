@@ -101,6 +101,8 @@ const en = {
     'git.repos.updated': 'active {time}',
     'git.repos.connect': 'Connect a Git account to see your repositories here and open them in EduIDE.',
     'git.title': 'Git accounts',
+    'git.experimental': 'Experimental',
+    'git.experimental.hint': 'This feature is new and may still change.',
     'git.intro':
         'Connect an account to use your private repositories in EduIDE. EduIDE uses it only for the repository a session was started with and for repositories you approve. The token stays on the EduIDE server and never enters the IDE.',
     'git.logged':
@@ -272,6 +274,8 @@ const de: Record<MessageKey, string> = {
     'git.repos.updated': 'aktiv {time}',
     'git.repos.connect': 'Verbinde ein Git-Konto, um deine Repositories hier zu sehen und in EduIDE zu öffnen.',
     'git.title': 'Git-Konten',
+    'git.experimental': 'Experimentell',
+    'git.experimental.hint': 'Diese Funktion ist neu und kann sich noch ändern.',
     'git.intro':
         'Verbinde ein Konto, um deine privaten Repositories in EduIDE zu nutzen. EduIDE verwendet es nur für das Repository, mit dem eine Session gestartet wurde, und für Repositories, die du freigibst. Das Token bleibt auf dem EduIDE-Server und gelangt nie in die IDE.',
     'git.logged':

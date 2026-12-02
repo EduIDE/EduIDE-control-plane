@@ -110,7 +110,12 @@ export const GitRepositoryList = ({ api, providers }: GitRepositoryListProps): R
     if (!connected) {
         return (
             <section aria-labelledby='git-repos' data-testid='git-repos'>
-                <h2 id='git-repos'>{t('git.repos.title')}</h2>
+                <h2 id='git-repos'>
+                    {t('git.repos.title')}{' '}
+                    <span className='tag' title={t('git.experimental.hint')}>
+                        {t('git.experimental')}
+                    </span>
+                </h2>
                 <p className='sub'>{t('git.repos.connect')}</p>
                 {connectError && (
                     <div className='alert danger' role='alert'>
@@ -141,7 +146,12 @@ export const GitRepositoryList = ({ api, providers }: GitRepositoryListProps): R
 
     return (
         <section aria-labelledby='git-repos' data-testid='git-repos'>
-            <h2 id='git-repos'>{t('git.repos.title')}</h2>
+            <h2 id='git-repos'>
+                {t('git.repos.title')}{' '}
+                <span className='tag' title={t('git.experimental.hint')}>
+                    {t('git.experimental')}
+                </span>
+            </h2>
             <input
                 className='repo-search'
                 type='search'

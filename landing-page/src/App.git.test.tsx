@@ -76,7 +76,7 @@ afterEach(() => {
 describe('Git accounts on the home page', () => {
     it('offers to connect on the home page and keeps the accounts behind the profile menu', async () => {
         setup('');
-        await screen.findByRole('heading', { name: 'Your repositories' });
+        await screen.findByRole('heading', { name: 'Your repositories Experimental' });
         screen.getByRole('button', { name: 'Connect GitHub' });
         fireEvent.click(screen.getByTestId('account-button'));
         fireEvent.click(await screen.findByTestId('menu-git'));
@@ -93,7 +93,7 @@ describe('Git accounts on the home page', () => {
         const { get } = setup('', { providers: [] });
         await waitFor(() => expect(get).toHaveBeenCalledWith('/git/providers'));
         await screen.findByRole('button', { name: 'Start Java 17' });
-        expect(screen.queryByRole('heading', { name: 'Your repositories' })).toBeNull();
+        expect(screen.queryByRole('heading', { name: 'Your repositories Experimental' })).toBeNull();
         fireEvent.click(screen.getByTestId('account-button'));
         expect(screen.queryByTestId('menu-git')).toBeNull();
     });
