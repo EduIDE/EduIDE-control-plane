@@ -20,10 +20,10 @@ IDE ---- 127.0.0.1:8082/git ---> agent   +--- provider host (Git smart HTTP, use
 | REST API | `internal/httpapi/git*.go` | Connect, callback, preflight, disconnect, approvals. `returnTo` rule in `validReturnTo` |
 | Credential rule | `internal/gitpolicy` | `mayUseCredential`: the one function that decides whether a session may use the credential for a repository |
 | Git proxy | `cmd/git-proxy`, `internal/gitproxy` | Streams Git smart HTTP, asks the service per request, turns denials into Git messages |
-| Agent | `internal/agent/git.go` | `/git/<host>/...` on the loopback listener, `GET /v1/git/hosts` |
-| IDE extension | `extensions/eduide-session/src/git.ts` | Writes the `insteadOf` entries before it hands out launch data |
-| Landing page | `landing-page/src/git.ts`, `landing-page/src/components/Git*.tsx`, `RepoPicker.tsx`, `App.tsx` | Accounts section, `/git/callback`, preflight, picker, approval page |
-| Fake provider | `test/fake-git` | OAuth and Git smart HTTP for the e2e. It behaves like GitLab: a path without `.git` is a 301 (GET) or a 422 (POST) |
+| Agent | `internal/agent/git.go` | `/git/<host>/...` on the loopback listener, `GET /v1/git/hosts`; `queueApproval` turns the header `X-EduIDE-Git-Approve` into a `git-approval` notice |
+| IDE extension | `extensions/eduide-session/src/git.ts`, `extension.ts` | Writes the `insteadOf` entries before it hands out launch data; shows the `git-approval` notice with a button that opens the link in the browser |
+| Landing page | `landing-page/src/git.ts`, `landing-page/src/components/Git*.tsx`, `RepoPicker.tsx`, `App.tsx` | Repository list on the home page, Git accounts dialog in the profile menu, `/git/callback`, preflight, picker, approval page |
+| Fake provider | `test/fake-git` | OAuth, the repository listing (GitLab and GitHub shape) and Git smart HTTP for the e2e. It behaves like GitLab: a path without `.git` is a 301 (GET) or a 422 (POST) |
 
 ## Where each rule lives
 

@@ -74,7 +74,7 @@ Tokens and bodies are never logged.
 | `remote error: <displayName> is not reachable right now` | The provider host is down or egress is blocked | Check the policy `git-proxy` egress (DNS, HTTPS, deny list) and the provider status page |
 | `remote error: Connect your <displayName> account ...` | No account, or the account was revoked at the host | The user connects on the landing page. A new connection takes effect within 3 seconds, a disconnect within 5 |
 | `remote error: EduIDE uses your <displayName> account only for the repository this session was started with` | A private repository other than the session repository, with approvals off (`gitAccounts.approval.mode: off`) | Start a session from that repository, or turn approvals on. This is the credential rule, not a fault |
-| `remote error: This session may not use <host>/<repo> yet. Approve it here: <link>` | A repository the user has not approved for this session | The user opens the link on the landing page and confirms. A push needs access `write`. The change takes effect within 5 seconds |
+| `remote error: This session may not use <host>/<repo> yet. Approve it here: <link>` | A repository the user has not approved for this session | The user opens the link on the landing page and confirms. The link always grants read and write. The change takes effect within 5 seconds. The same refusal carries the response header `X-EduIDE-Git-Approve` to the agent, which shows an "Approve" button in the IDE (`eduide-session` 0.3.0). The agent queues one notice per repository and passes only links that start with its landing page URL |
 | `remote error: EduIDE only pushes to the repository ...` | A push to a repository other than the session repository, or from a session without one | Start a session from the repository to push |
 | `remote error: Too many Git requests of this session run at the same time` | More than 16 requests of one instance in flight | Wait and retry; one Git command uses a few. Tools that fetch many repositories in parallel should run fewer at a time |
 | HTTP 429 from the git-proxy (`RPC failed; HTTP 429`) | More than 100 requests per second from one pod IP (burst 400) | Not reached by Git commands. A script that loops over Git requests, or a network that rewrites pod addresses so many pods share one source address (check the source IP in the git-proxy request) |
@@ -113,7 +113,7 @@ Every approval and every removal writes one service log line (`git repository ap
 A change, a disconnect or a removed approval takes effect within 5 seconds, because the git-proxy reuses an allowed answer for at most that long.
 
 Turn the feature off with `config.gitAccounts.approval.mode: off` (the credential is then used for the session repository only; stored approvals stop counting at once).
-Use `read` to allow approvals for reading only, which makes a push to another repository impossible.
+Use `read` to allow approvals for reading only, which makes a push to another repository impossible. The approval links always ask for `write`, so with mode `read` the landing page answers `git-access-not-allowed` and nothing is approved; use `off` or `write`.
 `config.gitAccounts.approval.maxPerSession` bounds the approvals of one session.
 
 ## Security assumptions

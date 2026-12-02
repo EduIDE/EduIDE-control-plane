@@ -261,6 +261,31 @@ func (a *api) callback(body map[string]string) (int, string, map[string]any) {
 	return status, code, m
 }
 
+// repositories lists the repositories of the account at the fake through the service. q may be empty.
+func (a *api) repositories(q string) (int, []gitRepository, string) {
+	a.t.Helper()
+	status, b := a.do(http.MethodGet, "/git/providers/fake/repositories?q="+url.QueryEscape(q), nil)
+	var out []gitRepository
+	var problem struct {
+		Code string `json:"code"`
+	}
+	if status == 200 {
+		if err := json.Unmarshal(b, &out); err != nil {
+			a.t.Fatalf("repositories: %v", err)
+		}
+	} else {
+		_ = json.Unmarshal(b, &problem)
+	}
+	return status, out, problem.Code
+}
+
+type gitRepository struct {
+	FullName  string `json:"fullName"`
+	URL       string `json:"url"`
+	Private   bool   `json:"private"`
+	UpdatedAt string `json:"updatedAt"`
+}
+
 func (a *api) preflight(repo string) (result, provider string) {
 	a.t.Helper()
 	status, b := a.do(http.MethodPost, "/git/preflight", map[string]string{"gitUri": repo})
@@ -418,6 +443,12 @@ func TestGitAccounts(t *testing.T) {
 		}
 	})
 
+	t.Run("repository list needs an account", func(t *testing.T) {
+		if status, _, code := newAPI(t, alice).repositories(""); status != 409 || code != "git-not-connected" {
+			t.Fatalf("status %d code %q, want 409 git-not-connected", status, code)
+		}
+	})
+
 	var connectedAt time.Time
 	t.Run("another user cannot complete my flow", func(t *testing.T) {
 		a, b := newAPI(t, alice), newAPI(t, bob)
@@ -463,6 +494,21 @@ func TestGitAccounts(t *testing.T) {
 			if got, _ := a.preflight(c.repo); got != c.want {
 				t.Errorf("preflight %s = %q, want %q", c.repo, got, c.want)
 			}
+		}
+	})
+
+	t.Run("repository list after connect", func(t *testing.T) {
+		a := newAPI(t, alice)
+		status, all, _ := a.repositories("")
+		if status != 200 || len(all) != 3 || all[0].URL != "https://"+gitHost+"/"+gitSessionRepo || !all[0].Private || all[2].FullName != gitPublicRepo || all[2].Private || all[0].UpdatedAt == "" {
+			t.Fatalf("status %d list %+v", status, all)
+		}
+		if status, one, _ := a.repositories("OTHER"); status != 200 || len(one) != 1 || one[0].FullName != gitOtherRepo {
+			t.Fatalf("search: status %d list %+v", status, one)
+		}
+		// Bob has no account, whatever Alice connected.
+		if status, _, code := newAPI(t, bob).repositories(""); status != 409 || code != "git-not-connected" {
+			t.Fatalf("other user: status %d code %q", status, code)
 		}
 	})
 
@@ -519,7 +565,8 @@ func TestGitAccounts(t *testing.T) {
 			if fail == nil || fail.Name != "clone" {
 				t.Fatalf("steps %s failure %+v", run, fail)
 			}
-			for _, want := range append(link("read"), "This session may not use "+gitHost+"/"+gitOtherRepo) {
+			// An approval always grants read and write, so even a refused read carries access=write.
+			for _, want := range append(link("write"), "This session may not use "+gitHost+"/"+gitOtherRepo) {
 				if !strings.Contains(fail.Stderr, want) {
 					t.Errorf("stderr lacks %q: %s", want, fail.Stderr)
 				}
@@ -529,6 +576,14 @@ func TestGitAccounts(t *testing.T) {
 			if after.Users["oauth2"] != before.Users["oauth2"] || after.ValidToken != before.ValidToken {
 				t.Fatal("the credential went to a repository that is not approved")
 			}
+			// The agent turns the header of the git-proxy into a notice for the IDE and never hands it to git.
+			if strings.Contains(fail.Stderr, "X-EduIDE-Git-Approve") {
+				t.Error("the approve header reached git")
+			}
+			eventually(t, 30*time.Second, "git-approval notice at the fake IDE", func() bool {
+				ds, status, err := fetchDataState(hc, s.URL)
+				return err == nil && status == 200 && slices.Contains(ds.Notices, "git-approval")
+			})
 		})
 
 		t.Run("approve read, then write", func(t *testing.T) {
