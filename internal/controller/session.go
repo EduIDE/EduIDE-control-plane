@@ -755,6 +755,11 @@ func (r *sessionReconciler) finalize(ctx context.Context, s *v1.IDESession) (ctr
 		return ctrl.Result{}, nil
 	}
 	if s.Spec.WorkspaceRef != "" {
+		// The cache can still show a session whose finalizer an earlier pass removed. That pass recorded the use;
+		// a second one would move lastUsed past the end of the session.
+		if err := r.reader.Get(ctx, client.ObjectKeyFromObject(s), &v1.IDESession{}); err != nil {
+			return ctrl.Result{}, client.IgnoreNotFound(err)
+		}
 		if err := r.touchWorkspace(ctx, s); err != nil {
 			return ctrl.Result{}, err
 		}

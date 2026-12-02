@@ -1541,3 +1541,30 @@ func hasTimeoutSeries(tpl string) bool {
 	}
 	return found
 }
+
+func TestFinalizeRecordsTheWorkspaceUseOnce(t *testing.T) {
+	now := metav1.Now()
+	s := &v1.IDESession{ObjectMeta: metav1.ObjectMeta{Name: "s-gone", Namespace: "ns", DeletionTimestamp: &now, Finalizers: []string{v1.SessionFinalizer}},
+		Spec: v1.IDESessionSpec{WorkspaceRef: "w-used"}}
+	ws := &v1.IDEWorkspace{ObjectMeta: metav1.ObjectMeta{Name: "w-used", Namespace: "ns"}}
+	lastUsed := func(live ...client.Object) *metav1.Time {
+		t.Helper()
+		// The cache still shows the session; live is what the API server has.
+		cache := fake.NewClientBuilder().WithScheme(NewScheme()).WithObjects(s.DeepCopy(), ws.DeepCopy()).WithStatusSubresource(ws).Build()
+		r := &sessionReconciler{deps: &deps{Client: cache, reader: fake.NewClientBuilder().WithScheme(NewScheme()).WithObjects(live...).Build(), clock: clk}}
+		if _, err := r.finalize(context.Background(), s.DeepCopy()); err != nil {
+			t.Fatal(err)
+		}
+		got := &v1.IDEWorkspace{}
+		if err := cache.Get(context.Background(), client.ObjectKeyFromObject(ws), got); err != nil {
+			t.Fatal(err)
+		}
+		return got.Status.LastUsed
+	}
+	if lastUsed(s.DeepCopy()) == nil {
+		t.Error("the end of a session does not set lastUsed")
+	}
+	if lastUsed() != nil {
+		t.Error("a pass on a session that is already gone sets lastUsed again")
+	}
+}
