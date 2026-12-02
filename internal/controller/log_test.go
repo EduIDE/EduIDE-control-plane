@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"sync"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -14,11 +15,30 @@ import (
 	"github.com/EduIDE/EduIDE-control-plane/internal/config"
 )
 
+// syncBuffer is a buffer that the envtest controllers of the other tests can write to while a test reads it:
+// they log through the default logger in the background.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
 func TestStatusPatchIsLoggedAtDebugOnly(t *testing.T) {
 	for _, level := range []slog.Level{slog.LevelInfo, slog.LevelDebug} {
-		var buf bytes.Buffer
+		buf := &syncBuffer{}
 		old := slog.Default()
-		slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: level})))
+		slog.SetDefault(slog.New(slog.NewJSONHandler(buf, &slog.HandlerOptions{Level: level})))
 		s := &v1.IDESession{ObjectMeta: metav1.ObjectMeta{Name: "s-1", Namespace: "ns"}, Spec: v1.IDESessionSpec{Owner: "alice-owner-name"}}
 		c := fake.NewClientBuilder().WithScheme(NewScheme()).WithObjects(s).WithStatusSubresource(s).Build()
 		d := &deps{Client: c}
