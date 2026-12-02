@@ -43,6 +43,11 @@ Status: in use from EduIDE 3.0.0 on.
 | `make e2e` | kind cluster with Envoy Gateway, Calico, Keycloak; full matrix |
 | `make helm-lint` | Lint all charts |
 
+## Release
+
+One tag `vX.Y.Z` on a commit of `main` releases everything: `images.yml` pushes the images, `release.yml` pushes the charts and creates the GitHub Release from the `CHANGELOG.md` section of that version.
+The steps are in the skill `release` (`.claude/skills/release/SKILL.md`) and in [docs/development/release.md](docs/development/release.md). Never tag without asking the maintainer, never force-push a tag, never create a GitHub Release by hand.
+
 ## Terminology
 
 Use the terms of the [EduIDE glossary](https://eduide.github.io/Docs/glossary) in code, UI texts, docs, values and comments, in exactly the meaning it gives.

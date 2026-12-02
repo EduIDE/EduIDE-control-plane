@@ -4,6 +4,10 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 
 ## [Unreleased]
 
+### Added
+
+- Release: `release.yml` creates the GitHub Release for a tag after the charts, with the `CHANGELOG.md` section of the version as notes (`hack/release-notes.sh`); a release candidate becomes a prerelease
+
 ## [3.1.0] - 2026-12-02
 
 The version jumps from 0.2.5 to 3.1.0, so the control plane, the IDE images and the EduIDE chart carry the same version from now on.
