@@ -13,8 +13,8 @@ import (
 	"github.com/EduIDE/EduIDE-control-plane/internal/gitapi"
 )
 
-// github is a GitHub OAuth App (also on GitHub Enterprise Server). Its tokens do not expire, unless the app has
-// "expire user authorization tokens" switched on: then they live eight hours and come with a refresh token.
+// github is a GitHub OAuth App (also on GitHub Enterprise Server). Its tokens do not expire, unless the app is
+// set to issue expiring tokens: then they live eight hours and come with a refresh token.
 type github struct{ *oauth }
 
 func (g *github) AuthorizeURL(redirectURI, state, challenge string) string {

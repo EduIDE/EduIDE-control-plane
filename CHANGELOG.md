@@ -6,7 +6,7 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 
 ### Fixed
 
-- Git accounts: a GitHub account whose OAuth app has "Expire user authorization tokens" switched on stopped working after eight hours ("The repositories could not be loaded", Git commands refused), because the expired token was never refreshed. The token is now refreshed like a GitLab token, and a refresh token GitHub no longer accepts removes the account, so the user is asked to connect again
+- Git accounts: a GitHub account whose OAuth app issues expiring access tokens stopped working after eight hours ("The repositories could not be loaded", Git commands refused), because the expired token was never refreshed. The token is now refreshed like a GitLab token, and a refresh token GitHub no longer accepts removes the account, so the user is asked to connect again
 
 ### Added
 
