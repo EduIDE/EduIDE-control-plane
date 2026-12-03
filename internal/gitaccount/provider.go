@@ -39,8 +39,6 @@ type Account struct {
 var (
 	// ErrInvalidGrant means the code or refresh token is no longer valid, for example revoked at the host.
 	ErrInvalidGrant = errors.New("invalid_grant")
-	// ErrNoRefresh means the provider issues no refresh tokens (GitHub OAuth App).
-	ErrNoRefresh = errors.New("provider has no refresh tokens")
 )
 
 // Provider is the OAuth client for one configured Git host. Errors carry the provider's short error code
@@ -134,7 +132,8 @@ var errCodeRE = regexp.MustCompile(`^[a-z_]{1,40}$`)
 
 // providerError keeps only a short machine code of the provider's answer.
 func providerError(op string, status int, code string) error {
-	if code == "invalid_grant" || code == "bad_verification_code" {
+	// bad_refresh_token is what GitHub answers for a refresh token that is revoked or used up.
+	if code == "invalid_grant" || code == "bad_verification_code" || code == "bad_refresh_token" {
 		return fmt.Errorf("%s: %w", op, ErrInvalidGrant)
 	}
 	if !errCodeRE.MatchString(code) {

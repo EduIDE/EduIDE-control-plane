@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -12,7 +13,8 @@ import (
 	"github.com/EduIDE/EduIDE-control-plane/internal/gitapi"
 )
 
-// github is a GitHub OAuth App (also on GitHub Enterprise Server). Its tokens do not expire and have no refresh token.
+// github is a GitHub OAuth App (also on GitHub Enterprise Server). Its tokens do not expire, unless the app has
+// "expire user authorization tokens" switched on: then they live eight hours and come with a refresh token.
 type github struct{ *oauth }
 
 func (g *github) AuthorizeURL(redirectURI, state, challenge string) string {
@@ -23,7 +25,10 @@ func (g *github) Exchange(ctx context.Context, code, verifier, redirectURI strin
 	return g.exchange(ctx, "/login/oauth/access_token", code, verifier, redirectURI)
 }
 
-func (g *github) Refresh(context.Context, string) (Token, error) { return Token{}, ErrNoRefresh }
+func (g *github) Refresh(ctx context.Context, refreshToken string) (Token, error) {
+	return g.form(ctx, "refresh", g.ep.Web+"/login/oauth/access_token", url.Values{"client_id": {g.cfg.ClientID}, "client_secret": {g.secret},
+		"refresh_token": {refreshToken}, "grant_type": {"refresh_token"}})
+}
 
 func (g *github) Account(ctx context.Context, accessToken string) (Account, error) {
 	var u struct {

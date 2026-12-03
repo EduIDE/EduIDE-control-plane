@@ -36,7 +36,7 @@ Chosen option: "a Git proxy with the token in the control plane".
 - Providers are listed in the deployment config (`gitAccounts.providers`) and are the feature toggle: no provider, no feature, no new objects in the chart.
   Each entry has `name`, `type` (`github` or `gitlab`), `host`, `displayName`, `clientID`, `clientSecretFile` and `caFile` (optional) and `inactivityExpiry` (default 2160 h).
   Names and hosts are unique, the host is a bare host name. Users cannot enter hosts.
-- GitHub is an OAuth App with scope `repo`. Its tokens do not expire and have no refresh token. `type: github` with another host covers GitHub Enterprise Server.
+- GitHub is an OAuth App with scope `repo`. Its tokens do not expire and have no refresh token, unless the app has "Expire user authorization tokens" switched on: then a token lives eight hours and is refreshed like a GitLab token. `type: github` with another host covers GitHub Enterprise Server.
 - GitLab is an OAuth application per instance with the scopes `read_repository`, `write_repository` and `read_user`. Access tokens expire after two hours, refresh tokens rotate on every use.
 - The admin of each installation registers its own applications, owned by an organisation or group, one per installation and provider. **The redirect URI is exactly `https://<hosts.service>/git/callback`.** It is a route of the landing page, not of the API (see the connect flow).
 - A self-hosted instance with a private CA sets `caFile` (a PEM bundle, added to the system roots). The service uses it for OAuth, the account lookup and the preflight, and the git-proxy for its upstream connection. The chart mounts the bundle from a ConfigMap (`caConfigMapRef`) into the service and the git-proxy.
