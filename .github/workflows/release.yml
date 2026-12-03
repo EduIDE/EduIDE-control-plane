@@ -1,12 +1,12 @@
 name: Release
 
 # A tag vX.Y.Z versions everything together (U2): images are built by images.yml
-# on the same tag; this workflow publishes the charts as OCI artifacts.
+# on the same tag; this workflow publishes the charts as OCI artifacts and creates the GitHub Release.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+']
   pull_request:
-    paths: ['charts/**', '.github/workflows/release.yml']
+    paths: ['charts/**', '.github/workflows/release.yml', 'hack/release-notes.sh', 'CHANGELOG.md']
 
 permissions:
   contents: read
@@ -50,3 +50,42 @@ jobs:
             helm package "$c" --version "$VERSION" --app-version "$APP" -d dist
           done
           for p in dist/*.tgz; do helm push "$p" oci://ghcr.io/eduide/eduide-control-plane/charts; done
+
+  # The notes script is checked on every pull request that touches this workflow.
+  notes-check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Release notes script
+        run: |
+          set -euo pipefail
+          test -n "$(hack/release-notes.sh 0.2.5)"
+          hack/release-notes.sh 0.0.0-rc.1 > /dev/null
+          if hack/release-notes.sh 0.0.0 2> /dev/null; then echo "::error::a missing section must fail"; exit 1; fi
+
+  # GitHub Release for the tag, with the CHANGELOG section as notes. It comes after the charts,
+  # so a release only shows up once its charts exist. A release candidate is a prerelease.
+  github-release:
+    if: github.event_name == 'push'
+    needs: charts
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          hack/release-notes.sh "$version" > notes.md
+          flags=(--verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md)
+          case "$version" in *-rc.*) flags+=(--prerelease --latest=false) ;; esac
+          # A rerun keeps an existing release: its text may have been edited by hand since.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "release $GITHUB_REF_NAME exists, left as it is"
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+          fi
