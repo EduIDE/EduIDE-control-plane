@@ -55,11 +55,15 @@ func TestSessionCookie(t *testing.T) {
 		{"no id token, expired cookie", refresh + "; " + sess("alice", time.Now().Add(-time.Second), "r1"), "login", "invalid-token", false, ""},
 		{"no id token, tampered owner", refresh + "; " + sessionCookie + "=" + tampered, "login", "invalid-token", false, ""},
 		{"no id token, garbage cookie", refresh + "; " + sessionCookie + "=a.b.c.d", "login", "invalid-token", false, ""},
-		{"no id token, foreign owner", refresh + "; " + sess("mallory", in, "r1"), "deny", "not-owner", false, ""},
+		// A session cookie of another account is a login of that account on this host, so it gets the same one
+		// forced re-login as a valid ID token of another account (ADR 0005 amendment 2026-12-03).
+		{"no id token, foreign owner", refresh + "; " + sess("mallory", in, "r1"), "login", "wrong-account", false, ""},
+		{"no id token, foreign owner after the re-login", refresh + "; " + sess("mallory", in, "r1") + "; " + reloginCookie + "=1", "deny", "not-owner", false, ""},
 		{"no id token, tossed garbage cookie after the real one", refresh + "; " + sess("alice", in, "r1") + "; " + sessionCookie + "=x.y.z.w", "allow", "owner", false, ""},
 		{"no id token, tossed garbage cookie before the real one", refresh + "; " + sessionCookie + "=x.y.z.w; " + sess("alice", in, "r1"), "allow", "owner", false, ""},
 		{"valid id token of bob beats alice's cookie and reissues it", bob + "; " + refresh + "; " + sess("alice", in, "r1"), "allow", "owner", true, "/bbbbbbbbbbbbbbbbbbbb/"},
-		{"valid id token of bob on alice's instance: deny without a cookie", bob + "; " + refresh, "deny", "not-owner", false, ""},
+		{"valid id token of bob on alice's instance: re-login without a cookie", bob + "; " + refresh, "login", "wrong-account", false, ""},
+		{"valid id token of bob on alice's instance: deny after the re-login", bob + "; " + refresh + "; " + reloginCookie + "=1", "deny", "not-owner", false, ""},
 		{"id token copies of two owners fall back to the session cookie", good + "; " + bob + "; " + refresh + "; " + sess("alice", in, "r1"), "allow", "owner", false, ""},
 	}
 	for _, tc := range tests {

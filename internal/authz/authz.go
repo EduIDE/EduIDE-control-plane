@@ -6,8 +6,10 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"html"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -29,6 +31,16 @@ import (
 	"github.com/EduIDE/EduIDE-control-plane/internal/telemetry"
 )
 
+const (
+	// logoutPath is the logoutPath of the SecurityPolicy. authz answers it itself; see Server.logout.
+	logoutPath = "/oauth2/logout"
+	// reloginCookie marks that a wrong account already got its one forced re-login; see Server.wrongAccount.
+	reloginCookie = "eduide-authz-relogin"
+	// reloginLifetime only has to cover the redirect round trip. A loop takes under a second, a user who logs in
+	// by hand may take longer and then simply gets a second attempt.
+	reloginLifetime = time.Minute
+)
+
 // Server implements authv3.AuthorizationServer.
 type Server struct {
 	authv3.UnimplementedAuthorizationServer
@@ -41,6 +53,10 @@ type Server struct {
 	InstanceHost string
 	// WebviewHost is the second host that serves sessions.
 	WebviewHost string
+	// ServiceHost is the landing page host; the logout path sends the browser there.
+	ServiceHost string
+	// IssuerURL is the OIDC issuer. Only its host may be the return target of the logout path.
+	IssuerURL string
 	// Salt feeds the pseudonymous user id in logs.
 	Salt []byte
 	// LogPerMinute caps the deny and login lines per reason and minute. Default 20.
@@ -63,11 +79,15 @@ type decision struct {
 	result, reason string
 	redirect       *redirect
 	setCookie      string
+	// body is the HTML page of a terminal denial; empty keeps the bare status code.
+	body string
 }
 
 type redirect struct {
 	location string
 	expire   []string
+	// set is one extra Set-Cookie line sent with the redirect.
+	set string
 }
 
 func allow(reason string) decision { return decision{result: "allow", reason: reason} }
@@ -132,13 +152,18 @@ func (s *Server) decide(ctx context.Context, h *authv3.AttributeContext_HttpRequ
 	if !ok {
 		return deny("bad-path"), ""
 	}
-	if strings.HasPrefix(clean, "/oauth2/") {
+	// Everything else under /oauth2/ belongs to the oauth2 filter that runs after authz.
+	if strings.HasPrefix(clean, "/oauth2/") && clean != logoutPath {
 		return allow("oauth2"), ""
 	}
 	cookies := parseCookies(cookieHeaders(h))
 	var tokens, expire, refresh, authzCookies []string
+	retried := false
 	seen := map[string]bool{}
 	for _, c := range cookies {
+		if c.name == reloginCookie {
+			retried = true
+		}
 		if !isAuthCookie(c.name, s.IDTokenCookie) {
 			continue
 		}
@@ -155,6 +180,9 @@ func (s *Server) decide(ctx context.Context, h *authv3.AttributeContext_HttpRequ
 		if c.name == s.IDTokenCookie {
 			tokens = append(tokens, c.value)
 		}
+	}
+	if clean == logoutPath {
+		return s.logout(h, expire), ""
 	}
 	if len(expire) == 0 {
 		return allow("no-cookie"), ""
@@ -210,7 +238,84 @@ func (s *Server) decide(ctx context.Context, h *authv3.AttributeContext_HttpRequ
 			return d, user
 		}
 	}
+	if reason == "not-owner" {
+		return s.wrongAccount(h, expire, retried), user
+	}
 	return deny(reason), user
+}
+
+// wrongAccount answers a request to somebody else's session while this host holds a valid login of a different
+// account. The first attempt expires those cookies and restarts the login: after an account switch on the
+// landing page Keycloak's SSO session already names the new account, so the user lands in the session. Keycloak
+// can just as well hand back the same account (a session link of another user, or no switch at all), and the
+// browser would come back a non-owner again. The marker cookie ends it there: the second pass is a 403 that
+// names the cause. Envoy Gateway cannot put prompt=login or prompt=select_account on the authorization request,
+// so one bounded attempt is all authz can do.
+//
+// Only page navigations are restarted. An XHR or WebSocket cannot follow the redirect, and expiring the cookies
+// for it would take the login of an IDE open in another tab of the same browser with it (amendment 2026-11-19).
+func (s *Server) wrongAccount(h *authv3.AttributeContext_HttpRequest, expire []string, retried bool) decision {
+	if retried || !navigation(h) {
+		d := deny("not-owner")
+		d.body = wrongAccountPage(s.InstanceHost)
+		return d
+	}
+	d := s.login(h, expire)
+	if d.redirect == nil { // odd path: stay with the 403
+		d.body = wrongAccountPage(s.InstanceHost)
+		return d
+	}
+	d.reason = "wrong-account"
+	// Host-only (no Domain), so it comes back on the very host that redirected, and the expired auth cookies of
+	// this response, which carry Domain, leave it alone. It outlives the redirect round trip and nothing more:
+	// the next account switch gets its own attempt.
+	c := &http.Cookie{Name: reloginCookie, Value: "1", Path: "/", MaxAge: int(reloginLifetime.Seconds()),
+		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}
+	d.redirect.set = c.String()
+	return d
+}
+
+// navigation reports whether the request is a top-level page load. Envoy's own denyRedirect reads the same header.
+func navigation(h *authv3.AttributeContext_HttpRequest) bool {
+	m := h.GetHeaders()["sec-fetch-mode"]
+	return m == "" || m == "navigate"
+}
+
+func wrongAccountPage(host string) string {
+	h := html.EscapeString(host)
+	return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Signed in as another account</title>` +
+		`<body style="font-family:system-ui,sans-serif;max-width:40em;margin:4em auto"><h1>Signed in as another account</h1>` +
+		`<p>This session belongs to a different account than the one this browser is signed in as on <code>` + h + `</code>.</p>` +
+		`<p><a href="https://` + h + `/oauth2/logout">Sign out of ` + h + `</a>, then open the session again.</p>`
+}
+
+// logout answers the logoutPath of the SecurityPolicy itself, before the oauth2 filter gets it: it expires the
+// cookies of this host and sends the browser on. Envoy's own logout would end the Keycloak session too and land
+// the browser on the instance host root, which serves no page. The landing page passes its Keycloak logout URL
+// in "return" so that one click ends both logins; only the issuer's own host is accepted there, so the path
+// cannot be turned into an open redirect.
+func (s *Server) logout(h *authv3.AttributeContext_HttpRequest, expire []string) decision {
+	return decision{result: "login", reason: "logout",
+		redirect: &redirect{location: s.logoutTarget(h.GetPath()), expire: expire}}
+}
+
+func (s *Server) logoutTarget(path string) string {
+	home := "https://" + cmp.Or(s.ServiceHost, s.InstanceHost) + "/"
+	_, query, _ := strings.Cut(path, "?")
+	q, err := url.ParseQuery(query)
+	if err != nil {
+		return home
+	}
+	ret := q.Get("return")
+	if ret == "" || strings.ContainsAny(ret, "\x00\r\n \\") {
+		return home
+	}
+	u, err := url.Parse(ret)
+	iss, errIss := url.Parse(s.IssuerURL)
+	if err != nil || errIss != nil || iss.Host == "" || u.Scheme != iss.Scheme || !strings.EqualFold(u.Host, iss.Host) {
+		return home
+	}
+	return ret
 }
 
 func (s *Server) owner(ctx context.Context, v *oidc.IDTokenVerifier, raw string) (string, error) {
@@ -239,7 +344,7 @@ func (s *Server) login(h *authv3.AttributeContext_HttpRequest, expire []string) 
 	if strings.ContainsAny(p, "\x00\r\n \\") {
 		return deny("bad-path")
 	}
-	return decision{result: "login", reason: "invalid-token", redirect: &redirect{"https://" + host + p, expire}}
+	return decision{result: "login", reason: "invalid-token", redirect: &redirect{location: "https://" + host + p, expire: expire}}
 }
 
 func cookieHeaders(h *authv3.AttributeContext_HttpRequest) []string {
@@ -273,6 +378,9 @@ func (s *Server) response(d decision) *authv3.CheckResponse {
 		}
 	case d.redirect != nil:
 		hs := []*corev3.HeaderValueOption{header("Location", d.redirect.location)}
+		if d.redirect.set != "" {
+			hs = append(hs, header("Set-Cookie", d.redirect.set))
+		}
 		for _, n := range d.redirect.expire {
 			c := &http.Cookie{Name: n, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}
 			c.Domain = s.InstanceHost
@@ -280,16 +388,20 @@ func (s *Server) response(d decision) *authv3.CheckResponse {
 				hs = append(hs, header("Set-Cookie", v))
 			}
 		}
-		return denied(typev3.StatusCode_Found, hs)
+		return denied(typev3.StatusCode_Found, hs, "")
 	}
-	return denied(typev3.StatusCode_Forbidden, nil)
+	var hs []*corev3.HeaderValueOption
+	if d.body != "" {
+		hs = []*corev3.HeaderValueOption{header("Content-Type", "text/html; charset=utf-8")}
+	}
+	return denied(typev3.StatusCode_Forbidden, hs, d.body)
 }
 
-func denied(code typev3.StatusCode, hs []*corev3.HeaderValueOption) *authv3.CheckResponse {
+func denied(code typev3.StatusCode, hs []*corev3.HeaderValueOption, body string) *authv3.CheckResponse {
 	return &authv3.CheckResponse{
 		Status: &status.Status{Code: int32(codes.PermissionDenied)},
 		HttpResponse: &authv3.CheckResponse_DeniedResponse{DeniedResponse: &authv3.DeniedHttpResponse{
-			Status: &typev3.HttpStatus{Code: code}, Headers: hs,
+			Status: &typev3.HttpStatus{Code: code}, Headers: hs, Body: body,
 		}},
 	}
 }

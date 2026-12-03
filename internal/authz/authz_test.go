@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,10 +34,11 @@ import (
 )
 
 const (
-	clientID  = "gateway"
-	instHost  = "ide.example.org"
-	idCookie  = "eduide-id"
-	instanceA = "aaaaaaaaaaaaaaaaaaaa"
+	clientID    = "gateway"
+	instHost    = "ide.example.org"
+	idCookie    = "eduide-id"
+	instanceA   = "aaaaaaaaaaaaaaaaaaaa"
+	serviceHost = "ide-landing.example.org"
 )
 
 type issuer struct {
@@ -140,7 +142,8 @@ func newServer(t testing.TB, iss *issuer, sessions Sessions) *Server {
 		t.Fatal(err)
 	}
 	s := &Server{Sessions: sessions, UserClaim: "preferred_username", IDTokenCookie: idCookie,
-		InstanceHost: instHost, WebviewHost: "webview." + instHost, Salt: []byte("salt")}
+		InstanceHost: instHost, WebviewHost: "webview." + instHost, ServiceHost: serviceHost,
+		IssuerURL: iss.srv.URL, Salt: []byte("salt")}
 	v, err := Verifier(p, clientID, http.DefaultClient, time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -171,32 +174,37 @@ func TestDecisionTable(t *testing.T) {
 		name, path, cookie string
 		result, reason     string
 		http               typev3.StatusCode
+		body               bool // the 403 explains itself
 	}{
-		{"oauth2 path without cookies", "/oauth2/callback?code=x", "", "allow", "oauth2", 0},
-		{"oauth2 path with bad token", "/oauth2/callback", idCookie + "=junk", "allow", "oauth2", 0},
-		{"oauth2 path traversal", "/oauth2/../" + instanceA + "/", good + "x", "deny", "bad-path", typev3.StatusCode_Forbidden},
+		{"oauth2 path without cookies", "/oauth2/callback?code=x", "", "allow", "oauth2", 0, false},
+		{"oauth2 path with bad token", "/oauth2/callback", idCookie + "=junk", "allow", "oauth2", 0, false},
+		{"oauth2 path traversal", "/oauth2/../" + instanceA + "/", good + "x", "deny", "bad-path", typev3.StatusCode_Forbidden, false},
 		// With escapedSlashesAction KeepUnchanged Envoy routes these to the first literal segment.
-		{"encoded traversal into oauth2", "/bbbbbbbbbbbbbbbbbbbb/..%2Foauth2/x", idCookie + "=" + iss.token(t, nil, "", "", "mallory", 0), "deny", "bad-path", typev3.StatusCode_Forbidden},
-		{"encoded traversal into own instance", "/zzzzzzzzzzzzzzzzzzzz/..%2F" + instanceA + "/", good, "deny", "bad-path", typev3.StatusCode_Forbidden},
-		{"AccessToken only, no id token", "/" + instanceA + "/", "AccessToken-abc=x", "login", "invalid-token", typev3.StatusCode_Found},
-		{"no cookies", "/" + instanceA + "/", "", "allow", "no-cookie", 0},
-		{"unrelated cookies", "/" + instanceA + "/", "a=b; theme=dark", "allow", "no-cookie", 0},
-		{"BearerToken only, no id token", "/" + instanceA + "/", "BearerToken=x", "login", "invalid-token", typev3.StatusCode_Found},
-		{"expired token", "/" + instanceA + "/", idCookie + "=" + iss.token(t, nil, "", "", "alice", -time.Minute), "login", "invalid-token", typev3.StatusCode_Found},
-		{"wrong audience", "/" + instanceA + "/", idCookie + "=" + iss.token(t, nil, "", "other", "alice", 0), "login", "invalid-token", typev3.StatusCode_Found},
-		{"wrong issuer", "/" + instanceA + "/", idCookie + "=" + iss.token(t, nil, "https://evil.example.org", "", "alice", 0), "login", "invalid-token", typev3.StatusCode_Found},
-		{"bad signature", "/" + instanceA + "/", idCookie + "=" + iss.token(t, otherKey, "", "", "alice", 0), "login", "invalid-token", typev3.StatusCode_Found},
-		{"garbage token", "/" + instanceA + "/", idCookie + "=a.b.c", "login", "invalid-token", typev3.StatusCode_Found},
-		{"owner on ready session", "/" + instanceA + "/foo?x=1", good, "allow", "owner", 0},
-		{"quoted cookie value", "/" + instanceA + "/", `x=1; ` + idCookie + `="` + strings.TrimPrefix(good, idCookie+"=") + `"`, "allow", "owner", 0},
-		{"foreign owner", "/" + instanceA + "/", idCookie + "=" + iss.token(t, nil, "", "", "mallory", 0), "deny", "not-owner", typev3.StatusCode_Forbidden},
-		{"session not ready", "/bbbbbbbbbbbbbbbbbbbb/", good, "deny", "not-ready", typev3.StatusCode_Forbidden},
-		{"session deleting", "/cccccccccccccccccccc/", good, "deny", "deleting", typev3.StatusCode_Forbidden},
-		{"unknown instance", "/zzzzzzzzzzzzzzzzzzzz/", good, "deny", "unknown-instance", typev3.StatusCode_Forbidden},
-		{"empty path", "", good, "deny", "bad-path", typev3.StatusCode_Forbidden},
-		{"root path", "/", good, "deny", "unknown-instance", typev3.StatusCode_Forbidden},
-		{"relative path", "x", "", "deny", "bad-path", typev3.StatusCode_Forbidden},
-		{"dot-dot into other instance", "/" + instanceA + "/../bbbbbbbbbbbbbbbbbbbb/", good, "deny", "bad-path", typev3.StatusCode_Forbidden},
+		{"encoded traversal into oauth2", "/bbbbbbbbbbbbbbbbbbbb/..%2Foauth2/x", idCookie + "=" + iss.token(t, nil, "", "", "mallory", 0), "deny", "bad-path", typev3.StatusCode_Forbidden, false},
+		{"encoded traversal into own instance", "/zzzzzzzzzzzzzzzzzzzz/..%2F" + instanceA + "/", good, "deny", "bad-path", typev3.StatusCode_Forbidden, false},
+		{"AccessToken only, no id token", "/" + instanceA + "/", "AccessToken-abc=x", "login", "invalid-token", typev3.StatusCode_Found, false},
+		{"no cookies", "/" + instanceA + "/", "", "allow", "no-cookie", 0, false},
+		{"unrelated cookies", "/" + instanceA + "/", "a=b; theme=dark", "allow", "no-cookie", 0, false},
+		{"BearerToken only, no id token", "/" + instanceA + "/", "BearerToken=x", "login", "invalid-token", typev3.StatusCode_Found, false},
+		{"expired token", "/" + instanceA + "/", idCookie + "=" + iss.token(t, nil, "", "", "alice", -time.Minute), "login", "invalid-token", typev3.StatusCode_Found, false},
+		{"wrong audience", "/" + instanceA + "/", idCookie + "=" + iss.token(t, nil, "", "other", "alice", 0), "login", "invalid-token", typev3.StatusCode_Found, false},
+		{"wrong issuer", "/" + instanceA + "/", idCookie + "=" + iss.token(t, nil, "https://evil.example.org", "", "alice", 0), "login", "invalid-token", typev3.StatusCode_Found, false},
+		{"bad signature", "/" + instanceA + "/", idCookie + "=" + iss.token(t, otherKey, "", "", "alice", 0), "login", "invalid-token", typev3.StatusCode_Found, false},
+		{"garbage token", "/" + instanceA + "/", idCookie + "=a.b.c", "login", "invalid-token", typev3.StatusCode_Found, false},
+		{"owner on ready session", "/" + instanceA + "/foo?x=1", good, "allow", "owner", 0, false},
+		{"quoted cookie value", "/" + instanceA + "/", `x=1; ` + idCookie + `="` + strings.TrimPrefix(good, idCookie+"=") + `"`, "allow", "owner", 0, false},
+		// A valid login of another account gets one forced re-login first (ADR 0005 amendment 2026-12-03): after an
+		// account switch on the landing page Keycloak hands back the new account and the user lands in the session.
+		{"foreign owner", "/" + instanceA + "/", idCookie + "=" + iss.token(t, nil, "", "", "mallory", 0), "login", "wrong-account", typev3.StatusCode_Found, false},
+		// Second pass: Keycloak handed back the same account, so this is the end of it and not a redirect loop.
+		{"foreign owner after the re-login", "/" + instanceA + "/", idCookie + "=" + iss.token(t, nil, "", "", "mallory", 0) + "; " + reloginCookie + "=1", "deny", "not-owner", typev3.StatusCode_Forbidden, true},
+		{"session not ready", "/bbbbbbbbbbbbbbbbbbbb/", good, "deny", "not-ready", typev3.StatusCode_Forbidden, false},
+		{"session deleting", "/cccccccccccccccccccc/", good, "deny", "deleting", typev3.StatusCode_Forbidden, false},
+		{"unknown instance", "/zzzzzzzzzzzzzzzzzzzz/", good, "deny", "unknown-instance", typev3.StatusCode_Forbidden, false},
+		{"empty path", "", good, "deny", "bad-path", typev3.StatusCode_Forbidden, false},
+		{"root path", "/", good, "deny", "unknown-instance", typev3.StatusCode_Forbidden, false},
+		{"relative path", "x", "", "deny", "bad-path", typev3.StatusCode_Forbidden, false},
+		{"dot-dot into other instance", "/" + instanceA + "/../bbbbbbbbbbbbbbbbbbbb/", good, "deny", "bad-path", typev3.StatusCode_Forbidden, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -215,8 +223,23 @@ func TestDecisionTable(t *testing.T) {
 				}
 			case "deny":
 				dr := resp.GetDeniedResponse()
-				if dr == nil || dr.Status.Code != typev3.StatusCode_Forbidden || dr.Body != "" || len(dr.Headers) != 0 {
-					t.Fatalf("want empty 403, got %v", resp)
+				if dr == nil || dr.Status.Code != typev3.StatusCode_Forbidden {
+					t.Fatalf("want 403, got %v", resp)
+				}
+				if !tc.body {
+					if dr.Body != "" || len(dr.Headers) != 0 {
+						t.Fatalf("want empty 403, got %v", resp)
+					}
+					break
+				}
+				// The terminal denial must name the cause and the way out; the afternoon this cost is in the PR.
+				for _, want := range []string{"different account", instHost, "https://" + instHost + "/oauth2/logout"} {
+					if !strings.Contains(dr.Body, want) {
+						t.Errorf("403 body %q lacks %s", dr.Body, want)
+					}
+				}
+				if len(dr.Headers) != 1 || dr.Headers[0].Header.Value != "text/html; charset=utf-8" {
+					t.Errorf("403 headers %v", dr.Headers)
 				}
 			case "login":
 				dr := resp.GetDeniedResponse()
@@ -226,6 +249,131 @@ func TestDecisionTable(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The forced re-login of a wrong account must not turn into a loop: it marks its one attempt with a cookie the
+// browser carries through the round trip, and the second pass is the terminal 403.
+func TestWrongAccountReloginIsBounded(t *testing.T) {
+	iss := newIssuer(t)
+	s := newServer(t, iss, fakeSessions{by: map[string][]v1alpha1.IDESession{
+		instanceA: {session("alice", instanceA, v1alpha1.SessionReady, false)},
+	}})
+	mallory := idCookie + "=" + iss.token(t, nil, "", "", "mallory", 0)
+	dr := s.mustCheck(t, req("/"+instanceA+"/", mallory)).GetDeniedResponse()
+	if dr.Status.Code != typev3.StatusCode_Found {
+		t.Fatalf("first attempt: status %v, want the re-login redirect", dr.Status.Code)
+	}
+	var loc, marker string
+	for _, h := range dr.Headers {
+		if h.Header.Key == "Location" {
+			loc = h.Header.Value
+		}
+		if h.Header.Key == "Set-Cookie" && strings.HasPrefix(h.Header.Value, reloginCookie+"=") {
+			marker = h.Header.Value
+		}
+	}
+	if loc != "https://"+instHost+"/"+instanceA+"/" {
+		t.Fatalf("location %q", loc)
+	}
+	// Host-only, so the expired auth cookies of the same response (they carry Domain) do not take it with them.
+	for _, want := range []string{"Path=/", "Secure", "HttpOnly", "SameSite=Lax", "Max-Age=60"} {
+		if !strings.Contains(marker, want) {
+			t.Errorf("marker %q lacks %s", marker, want)
+		}
+	}
+	if strings.Contains(marker, "Domain=") {
+		t.Errorf("marker %q is not host-only", marker)
+	}
+	// An XHR or WebSocket of a wrong account is denied straight away: it could not follow the redirect, and the
+	// expired cookies would take the login of an IDE open in another tab with it.
+	for _, mode := range []string{"cors", "no-cors", "same-origin", "websocket"} {
+		r := req("/"+instanceA+"/", mallory)
+		r.Attributes.Request.Http.Headers["sec-fetch-mode"] = mode
+		d, _ := s.decide(context.Background(), r.GetAttributes().GetRequest().GetHttp())
+		if d.result != "deny" || d.reason != "not-owner" || d.redirect != nil {
+			t.Fatalf("Sec-Fetch-Mode %s: %s/%s", mode, d.result, d.reason)
+		}
+	}
+	// A page navigation is restarted, with or without the header.
+	r := req("/"+instanceA+"/", mallory)
+	r.Attributes.Request.Http.Headers["sec-fetch-mode"] = "navigate"
+	if d, _ := s.decide(context.Background(), r.GetAttributes().GetRequest().GetHttp()); d.reason != "wrong-account" {
+		t.Fatalf("navigate: %s/%s", d.result, d.reason)
+	}
+	// The browser comes back with the marker and the same account: 403, no second redirect.
+	dr = s.mustCheck(t, req("/"+instanceA+"/", mallory+"; "+marker[:strings.Index(marker, ";")])).GetDeniedResponse()
+	if dr.Status.Code != typev3.StatusCode_Forbidden || !strings.Contains(dr.Body, "different account") {
+		t.Fatalf("second attempt: %v", dr)
+	}
+	// The owner is unaffected, marker or not.
+	for _, c := range []string{"", "; " + reloginCookie + "=1"} {
+		d, _ := s.decide(context.Background(), req("/"+instanceA+"/", idCookie+"="+iss.token(t, nil, "", "", "alice", 0)+c).GetAttributes().GetRequest().GetHttp())
+		if d.result != "allow" || d.reason != "owner" {
+			t.Fatalf("owner with cookies %q: %s/%s", c, d.result, d.reason)
+		}
+	}
+}
+
+// The logout path clears this host's login and sends the browser on, so one click on the landing page ends both.
+func TestLogout(t *testing.T) {
+	iss := newIssuer(t)
+	s := newServer(t, iss, fakeSessions{})
+	kcLogout := iss.srv.URL + "/protocol/openid-connect/logout?post_logout_redirect_uri=https%3A%2F%2F" + serviceHost + "%2F"
+	home := "https://" + serviceHost + "/"
+	t.Run("expires the cookies and takes the return", func(t *testing.T) {
+		r := req(logoutPath+"?return="+url.QueryEscape(kcLogout), idCookie+"=x; RefreshToken-abc=r; OauthHMAC=h; keep=1")
+		dr := s.mustCheck(t, r).GetDeniedResponse()
+		if dr.Status.Code != typev3.StatusCode_Found {
+			t.Fatalf("status %v", dr.Status.Code)
+		}
+		var loc string
+		var expired int
+		for _, h := range dr.Headers {
+			switch h.Header.Key {
+			case "Location":
+				loc = h.Header.Value
+			case "Set-Cookie":
+				expired++
+				if !strings.Contains(h.Header.Value, "Max-Age=0") || strings.Contains(h.Header.Value, "keep=") {
+					t.Errorf("cookie %q", h.Header.Value)
+				}
+			}
+		}
+		if loc != kcLogout {
+			t.Fatalf("location %q, want the Keycloak logout", loc)
+		}
+		if expired != 3 {
+			t.Fatalf("expired %d cookies, want 3", expired)
+		}
+	})
+	t.Run("returns home", func(t *testing.T) {
+		for _, ret := range []string{
+			"",                          // no return at all
+			"https://evil.example.org/", // another host
+			"https://" + strings.TrimPrefix(iss.srv.URL, "http://"), // the issuer host under another scheme
+			"/relative",
+			"https://" + serviceHost + "/",     // only the issuer is accepted
+			iss.srv.URL + "/\r\nX-Injected:+1", // header injection
+		} {
+			r := req(logoutPath+"?return="+url.QueryEscape(ret), idCookie+"=x")
+			dr := s.mustCheck(t, r).GetDeniedResponse()
+			if dr.Status.Code != typev3.StatusCode_Found || dr.Headers[0].Header.Value != home {
+				t.Fatalf("return %q: status %v location %q, want %s", ret, dr.Status.Code, dr.Headers[0].Header.Value, home)
+			}
+		}
+	})
+	t.Run("without cookies", func(t *testing.T) {
+		d, _ := s.decide(context.Background(), req(logoutPath, "").GetAttributes().GetRequest().GetHttp())
+		if d.result != "login" || d.reason != "logout" || d.redirect.location != home {
+			t.Fatalf("%+v", d)
+		}
+	})
+	t.Run("the callback still belongs to the oauth2 filter", func(t *testing.T) {
+		d, _ := s.decide(context.Background(), req("/oauth2/callback?code=x", idCookie+"=x").GetAttributes().GetRequest().GetHttp())
+		if d.result != "allow" || d.reason != "oauth2" {
+			t.Fatalf("%+v", d)
+		}
+	})
 }
 
 func TestLoginRedirect(t *testing.T) {
@@ -389,7 +537,8 @@ func TestGRPCRoundTrip(t *testing.T) {
 	if err != nil || resp.GetOkResponse() == nil || resp.Status.Code != 0 {
 		t.Fatalf("allow: %v %v", resp, err)
 	}
-	resp, err = c.Check(ctx, req("/"+instanceA+"/", idCookie+"="+iss.token(t, nil, "", "", "bob", 0)))
+	// bob already had his one re-login attempt, so this is the terminal 403.
+	resp, err = c.Check(ctx, req("/"+instanceA+"/", idCookie+"="+iss.token(t, nil, "", "", "bob", 0)+"; "+reloginCookie+"=1"))
 	if err != nil || resp.GetDeniedResponse().GetStatus().GetCode() != typev3.StatusCode_Forbidden {
 		t.Fatalf("deny: %v %v", resp, err)
 	}

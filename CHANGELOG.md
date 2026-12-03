@@ -4,8 +4,13 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 
 ## [Unreleased]
 
+### Fixed
+
+- Switching accounts no longer locks the new account out of its own sessions. The instance host keeps a login of its own that the landing page cannot touch, so opening a session after a switch answered `403 Access denied`. authz now restarts the login once for a valid login of another account, which after a switch silently picks up the new one; a login that stays the same account still ends in a 403, now with a page that names the cause and links the sign-out of that host (ADR 0005)
+
 ### Added
 
+- "Sign out" on the landing page can now take the instance host with it. Set `config.instanceHost` of the `eduide-landing-page` chart to the instance host; the landing page then signs out there first and only then at Keycloak, so no login stays behind in the browser
 - Release: `release.yml` creates the GitHub Release for a tag after the charts, with the `CHANGELOG.md` section of the version as notes (`hack/release-notes.sh`); a release candidate becomes a prerelease. Release sections are grouped by reader: users by role, security, dependencies, development, other (skill `release`)
 
 ## [3.1.0] - 2026-12-02

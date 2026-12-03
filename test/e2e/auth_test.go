@@ -49,8 +49,12 @@ func TestGatewayAuth(t *testing.T) {
 		}
 	})
 	t.Run("other user", func(t *testing.T) {
-		if status, _, _ := get(t, other, s.URL); status != 403 {
-			t.Fatalf("status %d, want 403", status)
+		// ADR 0005 amendment 2026-12-03: the first attempt restarts the login, because after an account switch on
+		// the landing page Keycloak hands back the new account. Here Keycloak still knows bob, so this client
+		// follows the redirect, logs in as bob again and ends at the terminal 403 - the forced re-login is bounded.
+		status, body, _ := get(t, other, s.URL)
+		if status != 403 || !strings.Contains(body, "different account") || strings.Contains(body, "fake-ide") {
+			t.Fatalf("status %d body %s, want the 403 that names the cause", status, body)
 		}
 	})
 	t.Run("anonymous", func(t *testing.T) {
