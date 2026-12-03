@@ -4,6 +4,10 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 
 ## [Unreleased]
 
+### Fixed
+
+- Git accounts: a GitHub account whose OAuth app issues expiring access tokens stopped working after eight hours ("The repositories could not be loaded", Git commands refused), because the expired token was never refreshed. The token is now refreshed like a GitLab token, and a refresh token GitHub no longer accepts removes the account, so the user is asked to connect again
+
 ### Added
 
 - Release: `release.yml` creates the GitHub Release for a tag after the charts, with the `CHANGELOG.md` section of the version as notes (`hack/release-notes.sh`); a release candidate becomes a prerelease. Release sections are grouped by reader: users by role, security, dependencies, development, other (skill `release`)

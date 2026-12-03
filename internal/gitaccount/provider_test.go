@@ -44,6 +44,11 @@ func newFakeHost(t *testing.T) *fakeHost {
 	mux.HandleFunc("POST /login/oauth/access_token", func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 		f.lastForm = r.PostForm
+		if r.PostForm.Get("grant_type") == "refresh_token" {
+			_, body := f.refreshAnswer(f.refreshCalls.Add(1))
+			_, _ = w.Write([]byte(body))
+			return
+		}
 		if r.PostForm.Get("code") != "good" || !f.verifierOK(r.PostForm.Get("code_verifier")) {
 			_, _ = w.Write([]byte(`{"error":"bad_verification_code","error_description":"<script>alert(1)</script>"}`))
 			return
@@ -187,9 +192,17 @@ func TestExchangeErrors(t *testing.T) {
 func TestRefresh(t *testing.T) {
 	f := newFakeHost(t)
 	ctx := context.Background()
-	if _, err := f.provider("github", "github.com").Refresh(ctx, "x"); !errors.Is(err, ErrNoRefresh) {
-		t.Errorf("github: %v", err)
+	// A GitHub app with expiring user tokens: the refresh rotates the token, and GitHub reports a dead one with 200.
+	gh := f.provider("github", "github.com")
+	if tok, err := gh.Refresh(ctx, tokRefresh); err != nil || tok.Access != "access-1" || tok.Refresh != "refresh-1" || tok.Expiry.IsZero() || f.lastForm.Get("refresh_token") != tokRefresh {
+		t.Errorf("github rotation: %+v %v %v", tok, err, f.lastForm)
 	}
+	f.refreshAnswer = func(int32) (int, string) { return 200, `{"error":"bad_refresh_token"}` }
+	if _, err := gh.Refresh(ctx, "old"); !errors.Is(err, ErrInvalidGrant) {
+		t.Errorf("github bad_refresh_token: %v", err)
+	}
+	f.refreshCalls.Store(0)
+	f.refreshAnswer = newFakeHost(t).refreshAnswer
 	gl := f.provider("gitlab", "gitlab.example.org")
 	tok, err := gl.Refresh(ctx, tokRefresh)
 	if err != nil || tok.Refresh != "refresh-1" || f.lastForm.Get("refresh_token") != tokRefresh {
