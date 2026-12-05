@@ -6,7 +6,7 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 
 ### Fixed
 
-- Switching accounts no longer locks the new account out of its own sessions. The instance host keeps a login of its own that the landing page cannot touch, so opening a session after a switch answered `403 Access denied`. authz now restarts the login once for a valid login of another account, which after a switch silently picks up the new one; a login that stays the same account still ends in a 403, now with a page that names the cause and links the sign-out of that host (ADR 0024)
+- Switching accounts no longer locks the new account out of its own sessions. The instance host keeps a login of its own that the landing page cannot touch, so opening a session after a switch answered `403 Access denied`. authz now restarts the login once when such a browser opens a session page, which after a switch silently picks up the new account; a login that stays the same account still ends in a 403, now with a page that names the cause and links the sign-out of that host. Requests from inside a running IDE are answered straight away and never restart a login (ADR 0024)
 
 ### Added
 
