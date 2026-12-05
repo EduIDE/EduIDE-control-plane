@@ -28,6 +28,8 @@ func TestDecisionLog(t *testing.T) {
 	good := idCookie + "=" + iss.token(t, nil, "", "", "alice", 0)
 	mallory := idCookie + "=" + iss.token(t, nil, "", "", "mallory", 0)
 	junk := idCookie + "=junk-token-value"
+	// The marker cookie makes mallory's requests the terminal denial instead of the one forced re-login.
+	mallory += "; " + reloginCookie + "=1"
 
 	run := func(level slog.Level) string {
 		buf := captureLogs(t, level)

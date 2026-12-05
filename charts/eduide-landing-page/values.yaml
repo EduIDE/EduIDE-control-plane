@@ -22,6 +22,10 @@ gateway:
 config:
   title: EduIDE
   apiBaseUrl: /api/v1
+  # recommended: hosts.instance of the control plane chart. The instance host holds a login cookie of its own,
+  # so "Sign out" goes through https://<instanceHost>/oauth2/logout first and only then to Keycloak. Unset, a
+  # sign-out leaves that login behind and the next user of the browser keeps it.
+  instanceHost: ""
   keycloak:
     url: https://auth.example.org
     realm: eduide

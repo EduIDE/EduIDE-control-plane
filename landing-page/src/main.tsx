@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { createApi } from './api';
 import App from './App';
 import { captureFromWindow } from './artemisToken';
-import { initKeycloak, tokenProvider } from './auth';
+import { initKeycloak, logoutUrl, tokenProvider } from './auth';
 import { GitCallback } from './components/GitCallback';
 import { LegalPage } from './components/LegalPage';
 import { Shell } from './components/Shell';
@@ -62,7 +62,7 @@ async function start(): Promise<void> {
                             config={config}
                             api={api}
                             user={userFromToken(keycloak.tokenParsed)}
-                            logoutUrl={keycloak.createLogoutUrl()}
+                            logoutUrl={logoutUrl(keycloak, config)}
                         />
                     </I18nProvider>
                 </React.StrictMode>
@@ -73,7 +73,7 @@ async function start(): Promise<void> {
             root.render(
                 <React.StrictMode>
                     <I18nProvider>
-                        <Shell config={config} user={userFromToken(keycloak.tokenParsed)} logoutUrl={keycloak.createLogoutUrl()}>
+                        <Shell config={config} user={userFromToken(keycloak.tokenParsed)} logoutUrl={logoutUrl(keycloak, config)}>
                             <GitCallback api={api} />
                         </Shell>
                     </I18nProvider>
@@ -84,7 +84,7 @@ async function start(): Promise<void> {
         root.render(
             <React.StrictMode>
                 <I18nProvider>
-                    <App config={config} api={api} user={userFromToken(keycloak.tokenParsed)} logoutUrl={keycloak.createLogoutUrl()} />
+                    <App config={config} api={api} user={userFromToken(keycloak.tokenParsed)} logoutUrl={logoutUrl(keycloak, config)} />
                 </I18nProvider>
             </React.StrictMode>
         );
