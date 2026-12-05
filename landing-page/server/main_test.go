@@ -22,7 +22,7 @@ func setup(t *testing.T, cfg string, extra ...string) http.Handler {
 	if err := os.MkdirAll(filepath.Join(dist, "assets"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string]string{"index.html": "INDEX", "assets/a.js": "JS"} {
+	for name, body := range map[string]string{"index.html": "INDEX", "assets/a.js": "JS", "manifest.webmanifest": "{}"} {
 		if err := os.WriteFile(filepath.Join(dist, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -85,6 +85,15 @@ func TestHandler(t *testing.T) {
 				t.Errorf("CSP lacks keycloak origin: %s", rec.Header().Get("Content-Security-Policy"))
 			}
 		})
+	}
+}
+
+func TestWebManifestContentType(t *testing.T) {
+	h := setup(t, `{}`)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/manifest.webmanifest", nil))
+	if rec.Code != 200 || rec.Header().Get("Content-Type") != "application/manifest+json" {
+		t.Fatalf("status %d, content type %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
 }
 
