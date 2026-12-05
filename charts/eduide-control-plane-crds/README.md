@@ -9,7 +9,7 @@ Never edit them here.
 Install this chart once per cluster, before any `eduide-control-plane` release:
 
 ```sh
-helm install eduide-control-plane-crds oci://ghcr.io/eduide/eduide-control-plane/charts/eduide-control-plane-crds --version 3.1.0
+helm install eduide-control-plane-crds oci://ghcr.io/eduide/eduide-control-plane/charts/eduide-control-plane-crds --version 3.1.1
 ```
 
 Operators of different versions run side by side in one cluster (one per deployment namespace).

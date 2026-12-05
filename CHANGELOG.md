@@ -11,7 +11,27 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 ### Added
 
 - "Sign out" on the landing page can now take the instance host with it. Set `config.instanceHost` of the `eduide-landing-page` chart to the instance host; the landing page then signs out there first and only then at Keycloak, so no login stays behind in the browser
-- Release: `release.yml` creates the GitHub Release for a tag after the charts, with the `CHANGELOG.md` section of the version as notes (`hack/release-notes.sh`); a release candidate becomes a prerelease. Release sections are grouped by reader: users by role, security, dependencies, development, other (skill `release`)
+
+## [3.1.1] - 2026-12-03
+
+EduIDE 3.1.1 fixes Git accounts for GitHub: a connected account no longer stops working eight hours after it was connected.
+
+### For users
+
+#### Students
+
+- **Your GitHub account stays connected.** With some GitHub setups the repository list showed "The repositories could not be loaded" and Git commands were refused eight hours after connecting, until you disconnected and connected again. This no longer happens.
+
+#### Administrators
+
+- **Who is affected.** Deployments with a GitHub provider whose OAuth app issues expiring access tokens (eight hours, with a refresh token). The service now refreshes such a token like a GitLab token. Accounts connected before the upgrade work again without a reconnect, as long as their refresh token is still valid (six months).
+- A refresh token that GitHub no longer accepts removes the account, and the user is asked to connect again.
+- **Upgrade order** as before: the CRD chart first, then the control plane chart per deployment. The CRDs and the REST API did not change.
+
+### Development
+
+- `release.yml` creates the GitHub Release for a tag after the charts, with the `CHANGELOG.md` section of the version as notes (`hack/release-notes.sh`); a release candidate becomes a prerelease.
+- Release notes are grouped by reader: users by role, security, dependencies, development, other (skill `release`).
 
 ## [3.1.0] - 2026-12-02
 
