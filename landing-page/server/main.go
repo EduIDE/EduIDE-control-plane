@@ -172,6 +172,10 @@ func newHandler(dist, cfgPath string) (http.Handler, error) {
 		}
 		defer func() { _ = f.Close() }()
 		st, _ := f.Stat()
+		if path.Ext(name) == ".webmanifest" {
+			// Not in Go's built-in MIME table, and the distroless image has no mime.types.
+			w.Header().Set("Content-Type", "application/manifest+json")
+		}
 		if name == "index.html" {
 			w.Header().Set("Cache-Control", "no-cache")
 		} else if strings.HasPrefix(name, "assets/") {
