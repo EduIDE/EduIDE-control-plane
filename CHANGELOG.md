@@ -59,7 +59,7 @@ The version jumps from 0.2.5 to 3.1.0, so the control plane, the IDE images and 
 - **Self-hosted Git hosts** with a private CA are supported (`caConfigMapRef`).
 - **Metrics** `eduide_gitproxy_requests_total`, `eduide_gitproxy_bytes_total` and `eduide_gitproxy_upstream_seconds`; the public status lists the configured providers.
 - **Keycloak.** The installation guide now requires two clients with exact redirect URIs (a public one for the landing page, a confidential one for the gateway) and describes how to migrate from one shared client.
-- **IDE images.** The "Approve" button in the IDE needs IDE images 3.1.0 (extension `eduide-session` 0.3.0). Older images show the approval link in the terminal only.
+- **IDE images.** The "Approve" button in the IDE needs IDE images 3.1.0 (extension `eduide-session` 0.3.0). Older images do not route Git through the proxy and use no Git account at all.
 - **Upgrade order** as before: the CRD chart first, then the control plane chart per deployment. The CRDs did not change.
 
 ### Security

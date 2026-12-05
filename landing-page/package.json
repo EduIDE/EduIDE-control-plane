@@ -39,7 +39,7 @@
     "check-client": "npm run sync-client && git diff --exit-code -- src/api-client"
   },
   "dependencies": {
-    "dompurify": "^3.4.18",
+    "dompurify": "^3.5.0",
     "keycloak-js": "26.2.5",
     "lucide-react": "^1.75.0",
     "marked": "^18.2.1",
