@@ -204,6 +204,11 @@ for c in charts/eduide-landing-page; do
     [ "$(echo "$out" | yq -o=json -I=0 'select(.kind == "Deployment") | .spec.template.spec.containers[] | select(.resources == null or .securityContext == null)' | wc -l)" -eq 0 ] || fail "landing page container lacks resources or securityContext"
     grep -qE '^kind: HTTPRoute$' <<<"$out" || fail "landing page HTTPRoute missing"
   done
+  footer() { helm template r "$c" -f "$c/ci/url-values.yaml" "$@" | yq 'select(.kind == "ConfigMap") | .data."config.json"' | yq -p=json '.footerLinks.attribution.version'; }
+  [ "$(footer)" = "$(yq .appVersion "$c/Chart.yaml")" ] || fail "footer version is not the appVersion by default"
+  [ "$(footer --set image.tag=pr-9-abc)" = "pr-9-abc" ] || fail "footer version does not follow image.tag"
+  [ "$(footer --set config.footerLinks.attribution.version=custom --set image.tag=pr-9-abc)" = "custom" ] || fail "an explicit footer version is overwritten"
+  [ "$(footer --set-string config.footerLinks.attribution.version=)" = "" ] || fail "an empty footer version is overwritten"
   ok "landing page"
 done
 echo "all chart checks passed"
