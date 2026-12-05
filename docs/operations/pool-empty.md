@@ -35,7 +35,7 @@ kubectl -n <ns> logs deploy/<operator> --since=15m | grep -i -E 'pool|claim|capa
 | Pool scaler down or in override | `scaler-mode` or `scaler-override` annotation on the `IDEPool`, no pool-scaler pod | Restart the pool scaler, or remove the override annotation. |
 | Capacity pressure | `eduide_capacity_pressure` is 1, pods `Unschedulable` or quota errors | Add nodes or quota. The operator keeps all pools of that node pool at 0 idle while pressure lasts and fails sessions with `capacity-exhausted` after `capacity.exhaustedAfter` (45 s). A pod that fits no node for another reason (the scheduler message names no `Insufficient` resource, for example a volume node affinity conflict) fails its session with `start-failed` after the same time and causes no pressure. |
 | Idle pods not ready | `idleStarting` high | Image pull slow or failing (`ImagePullBackOff`): check the registry, enable prepull (`placement.prepull.enabled`). Agent readiness failing: `kubectl logs <pod> -c agent`. |
-| `maxInstances` reached | `replicas` equals `maxInstances` | Raise `maxInstances`. |
+| `maxInstances` reached | `replicas` plus `claimed` equals `maxInstances` (`replicas` counts idle instances only) | Raise `maxInstances`. |
 | Session has a workspace | `startStrategy: cold` with persistence `volume` | Expected: sessions with a volume always start cold ([ADR 0007](../adr/0007-persistence-modes.md)). |
 | Lost claims | `eduide_claim_total{result="conflict"}` very high | Workers collide on the same pod. Normal in a burst; if it stays high, report it ([ADR 0009](../adr/0009-claim-protocol.md)). |
 
@@ -45,4 +45,4 @@ Emergency scale without the scaler:
 kubectl -n <ns> scale idepool <pool> --replicas=<n>
 ```
 
-The scale subresource maps to `targetIdle`. The operator caps it at `maxInstances`.
+The scale subresource maps to `targetIdle`. The API server rejects a value above `maxInstances`, and the operator keeps at most `maxInstances` minus `claimed` idle.

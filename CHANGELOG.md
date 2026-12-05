@@ -4,6 +4,12 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 
 ## [Unreleased]
 
+### For users
+
+#### Administrators
+
+- **The landing page shows its version.** The footer of every page, also without signing in, reads "EduIDE 3.1.1" instead of "EduIDE". The `eduide-landing-page` chart fills `footerLinks.attribution.version` of `config.json` with `image.tag`, else the chart appVersion; a value set in `config.footerLinks.attribution.version` still wins, and an empty value hides the version.
+
 ### Fixed
 
 - Switching accounts no longer locks the new account out of its own sessions. The instance host keeps a login of its own that the landing page cannot touch, so opening a session after a switch answered `403 Access denied`. authz now restarts the login once when such a browser opens a session page, which after a switch silently picks up the new account; a login that stays the same account still ends in a 403, now with a page that names the cause and links the sign-out of that host. Requests from inside a running IDE are answered straight away and never restart a login (ADR 0024)
@@ -71,7 +77,7 @@ The version jumps from 0.2.5 to 3.1.0, so the control plane, the IDE images and 
 - **Self-hosted Git hosts** with a private CA are supported (`caConfigMapRef`).
 - **Metrics** `eduide_gitproxy_requests_total`, `eduide_gitproxy_bytes_total` and `eduide_gitproxy_upstream_seconds`; the public status lists the configured providers.
 - **Keycloak.** The installation guide now requires two clients with exact redirect URIs (a public one for the landing page, a confidential one for the gateway) and describes how to migrate from one shared client.
-- **IDE images.** The "Approve" button in the IDE needs IDE images 3.1.0 (extension `eduide-session` 0.3.0). Older images show the approval link in the terminal only.
+- **IDE images.** The "Approve" button in the IDE needs IDE images 3.1.0 (extension `eduide-session` 0.3.0). Older images do not route Git through the proxy and use no Git account at all.
 - **Upgrade order** as before: the CRD chart first, then the control plane chart per deployment. The CRDs did not change.
 
 ### Security
