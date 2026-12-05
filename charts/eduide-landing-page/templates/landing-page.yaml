@@ -27,10 +27,10 @@
 {{- end }}
 {{- end }}
 {{- $_ := set $cfg "legal" $legalCfg }}
-{{- /* The footer shows "EduIDE <version>" to every visitor: the running image unless the values set attribution.version. */}}
+{{- /* The footer shows "EduIDE <version>" to every visitor: the running image unless the values set attribution.version ("" hides it). */}}
 {{- $footer := $cfg.footerLinks | default dict }}
 {{- $attribution := $footer.attribution | default dict }}
-{{- if not $attribution.version }}
+{{- if not (hasKey $attribution "version") }}
 {{- $_ := set $attribution "version" (.Values.image.tag | default .Chart.AppVersion) }}
 {{- end }}
 {{- $_ := set $footer "attribution" $attribution }}

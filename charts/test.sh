@@ -208,6 +208,7 @@ for c in charts/eduide-landing-page; do
   [ "$(footer)" = "$(yq .appVersion "$c/Chart.yaml")" ] || fail "footer version is not the appVersion by default"
   [ "$(footer --set image.tag=pr-9-abc)" = "pr-9-abc" ] || fail "footer version does not follow image.tag"
   [ "$(footer --set config.footerLinks.attribution.version=custom --set image.tag=pr-9-abc)" = "custom" ] || fail "an explicit footer version is overwritten"
+  [ "$(footer --set-string config.footerLinks.attribution.version=)" = "" ] || fail "an empty footer version is overwritten"
   ok "landing page"
 done
 echo "all chart checks passed"

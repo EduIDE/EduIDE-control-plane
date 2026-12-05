@@ -8,7 +8,7 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 
 #### Administrators
 
-- **The landing page shows its version.** The footer of every page, also without signing in, reads "EduIDE 3.1.1" instead of "EduIDE". The `eduide-landing-page` chart fills `footerLinks.attribution.version` of `config.json` with `image.tag`, else the chart appVersion; a value set in `config.footerLinks.attribution.version` still wins.
+- **The landing page shows its version.** The footer of every page, also without signing in, reads "EduIDE 3.1.1" instead of "EduIDE". The `eduide-landing-page` chart fills `footerLinks.attribution.version` of `config.json` with `image.tag`, else the chart appVersion; a value set in `config.footerLinks.attribution.version` still wins, and an empty value hides the version.
 
 ## [3.1.1] - 2026-12-03
 
