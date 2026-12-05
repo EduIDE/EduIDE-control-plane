@@ -36,12 +36,15 @@ The server serves `/etc/eduide/landing/config.json` as `GET /config.json` (a Con
 {
   "apiBaseUrl": "/api/v1",
   "keycloak": { "url": "https://keycloak.example.org", "realm": "eduide", "clientId": "landing" },
+  "instanceHost": "instance.eduide.example.org",
   "title": "EduIDE",
   "legacy": false
 }
 ```
 
 Required: `legal.imprint` and `legal.privacy`, each exactly one of `{ "url": "https://..." }` (linked directly) or `{ "path": "/legal/imprint.md" }` (Markdown that the server serves from the directory of `config.json`, rendered at `/imprint` and sanitized). The chart sets these from its `legal` values.
+
+`instanceHost` is the host of the sessions (`hosts.instance` of the control plane). That host has a login cookie of its own that Envoy validates and refreshes without Keycloak, so "Sign out" goes to `https://<instanceHost>/oauth2/logout` first; authz answers that path, expires the cookies of the host and forwards to the Keycloak logout URL the page passes in `return`. Without `instanceHost` the page signs out of Keycloak only and the instance host keeps its login until the refresh token expires.
 
 Optional keys: `hstsIncludeSubdomains` (default `true`, adds `includeSubDomains` to HSTS; set `false` when the session hosts are not subdomains of the landing host), `footerLinks` with `attribution.version` (shown as "EduIDE <version>"), `github.url` (default the control plane repository), `bugReport` (`text`, `url`), and `featureRequest` and `about` (not shown unless set). `legacy` is reserved and not used yet.
 

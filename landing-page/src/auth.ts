@@ -15,6 +15,20 @@ export async function initKeycloak(config: AppConfig): Promise<Keycloak> {
     return keycloak;
 }
 
+/**
+ * Where "Sign out" goes. The instance host holds a login cookie of its own that Keycloak's logout does not
+ * touch, because Envoy validates and refreshes that token by itself. So the browser goes to the instance host
+ * first, which expires its cookies and forwards to the Keycloak logout passed in `return`. Without
+ * `instanceHost` in the config this is the plain Keycloak logout and the instance host keeps its login.
+ */
+export function logoutUrl(keycloak: Pick<Keycloak, 'createLogoutUrl'>, config: AppConfig): string {
+    const kc = keycloak.createLogoutUrl() ?? '';
+    if (!config.instanceHost) {
+        return kc;
+    }
+    return `https://${config.instanceHost}/oauth2/logout?return=${encodeURIComponent(kc)}`;
+}
+
 export function tokenProvider(keycloak: Keycloak): () => Promise<string> {
     return async () => {
         await keycloak.updateToken(30);

@@ -98,6 +98,8 @@ func run(cfgPath string) error {
 		IDTokenCookie: cfg.OIDC.IDTokenCookie,
 		InstanceHost:  cfg.Hosts.Instance,
 		WebviewHost:   cfg.Hosts.Webview,
+		ServiceHost:   cfg.Hosts.Service,
+		IssuerURL:     cfg.OIDC.IssuerURL,
 		Salt:          salt,
 		SessionKey:    authz.SessionKey(salt),
 	}
