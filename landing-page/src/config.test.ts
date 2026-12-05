@@ -18,9 +18,11 @@ describe('parseConfig', () => {
     it('takes the instance host', () => {
         expect(parseConfig({ ...base, instanceHost: 'instance.ide.example.org' }).instanceHost).toBe('instance.ide.example.org');
         expect(parseConfig(base).instanceHost).toBeUndefined();
+        // The chart renders "" for an unset host, so it must pass and count as unset.
+        expect(parseConfig({ ...base, instanceHost: '' }).instanceHost).toBe('');
     });
 
-    it.each(['https://instance.ide.example.org', 'instance.ide.example.org/x', 'host:8080', 'a host', ''])(
+    it.each(['https://instance.ide.example.org', 'instance.ide.example.org/x', 'host:8080', 'a host'])(
         'rejects the instance host %s',
         bad => {
             expect(() => parseConfig({ ...base, instanceHost: bad })).toThrow('instanceHost');

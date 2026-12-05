@@ -52,7 +52,7 @@ The decision, per request:
 |---|---|
 | (a) No auth cookie at all: no `eduide-id`, no `AccessToken*`, `OauthHMAC*`, `OauthExpires*`, `IdToken*` or `RefreshToken*` (Envoy Gateway names them `<Name>-<suffix>`) | allow; the following oauth2 filter forces the login, so nothing reaches the IDE without a valid login |
 | (b) ID token present but invalid or expired | 302 to the same URL and expire the auth cookies, so oauth2 starts a fresh login, silent through Keycloak SSO |
-| (c) Valid token | allow only if the first path segment is the instance id of a session in phase `Ready` whose `spec.owner` equals the configured user claim (`oidc.userClaim`); otherwise 403 (amendment 2026-12-03: a valid login of another account gets one forced re-login first) |
+| (c) Valid token | allow only if the first path segment is the instance id of a session in phase `Ready` whose `spec.owner` equals the configured user claim (`oidc.userClaim`); otherwise 403 |
 
 - Unknown, free, foreign and released instances get 403 for a logged-in user and the login redirect for an anonymous one.
   An id without a session route does not break this: the chart adds a catch-all HTTPRoute (`PathPrefix /`, label `eduide.github.io/route=session`) on the instance and the webview host. Session routes have longer prefixes and win. Every other path passes the SecurityPolicy and authz first and only then reaches the service, which answers 404.
@@ -117,29 +117,3 @@ After a refresh the next request carries a valid ID token again and authz rebind
 The agent strips `eduide-authz` like the other login cookies.
 Parallel requests without an ID token each refresh with the same refresh token, so Keycloak's "Revoke Refresh Token" must stay off for the gateway client.
 Rotating the user salt changes the cookie key and signs everybody out of open IDEs once.
-
-## Amendment 2026-12-03: an account switch re-authenticates, and the logout path takes the instance host with it
-
-The landing page and the instance host authenticate separately.
-The landing page holds its token in the tab (keycloak.js), the instance host holds a browser-wide cookie with a refresh token that Envoy validates and refreshes on its own.
-Switching accounts on the landing page therefore does not touch the instance host: Envoy never asks Keycloak again and the previous account stays signed in there for the whole browser.
-Found on the demo installation: a user signed in on the instance host as one account launched a session as another and got `403 not-owner` for it, with `https://instance.<host>/oauth2/logout` as the only way out.
-
-Case (c) of the decision table therefore changes.
-A valid login of an account that does not own the session (a valid ID token, or the `eduide-authz` cookie of that account) gets the same redirect as case (b) once: the auth cookies of the host are expired and the oauth2 filter starts a fresh login.
-After a switch on the landing page Keycloak's SSO session already names the new account, so that login is silent and the user lands in the session.
-
-Keycloak can also hand back the same account - a session link of another user, or a browser where no switch happened - and the browser would come back a non-owner again.
-Envoy Gateway has no field for `prompt=login` or `prompt=select_account`, so authz cannot force an account chooser and a plain redirect would loop.
-authz therefore marks the attempt with the cookie `eduide-authz-relogin` (host-only, `Secure`, `HttpOnly`, `SameSite` Lax, 1 minute, stripped by the agent like the other login cookies).
-With that cookie in the request, a non-owner is the terminal 403, now with a page that names the cause and links `https://<instance host>/oauth2/logout`.
-Only page navigations are restarted (`Sec-Fetch-Mode` absent or `navigate`): an XHR or WebSocket cannot follow the redirect, and expiring the cookies for it would take the login of an IDE open in another tab of the same browser with it.
-One minute covers the redirect round trip - a loop runs in under a second - and is short enough that a later account switch gets its own attempt.
-The decision is unchanged: a cookie that names a different owner never reaches another user's session.
-Counted as `login`/`wrong-account` and `deny`/`not-owner` in `eduide_authz_decisions_total`.
-
-authz also answers the `logoutPath` of the SecurityPolicy itself, before the oauth2 filter sees it.
-It expires the cookies of the host and redirects to the landing page (`hosts.service`), or to the URL in the query parameter `return` when that URL has the scheme and host of `oidc.issuerURL`; anything else goes to the landing page, so the path is no open redirect.
-The landing page's "Sign out" points at `https://<instanceHost>/oauth2/logout?return=<Keycloak logout URL>` (`instanceHost` in its `config.json`), so one click ends both logins.
-Envoy's own logout would be of little use here: it ends the Keycloak session too and lands the browser on the instance host root, which serves no page, and its `postLogoutRedirect` field is too new to rely on.
-Without `instanceHost` the landing page signs out of Keycloak only, as before.

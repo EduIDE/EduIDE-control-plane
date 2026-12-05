@@ -193,7 +193,7 @@ func TestDecisionTable(t *testing.T) {
 		{"garbage token", "/" + instanceA + "/", idCookie + "=a.b.c", "login", "invalid-token", typev3.StatusCode_Found, false},
 		{"owner on ready session", "/" + instanceA + "/foo?x=1", good, "allow", "owner", 0, false},
 		{"quoted cookie value", "/" + instanceA + "/", `x=1; ` + idCookie + `="` + strings.TrimPrefix(good, idCookie+"=") + `"`, "allow", "owner", 0, false},
-		// A valid login of another account gets one forced re-login first (ADR 0005 amendment 2026-12-03): after an
+		// A valid login of another account gets one forced re-login first (ADR 0024): after an
 		// account switch on the landing page Keycloak hands back the new account and the user lands in the session.
 		{"foreign owner", "/" + instanceA + "/", idCookie + "=" + iss.token(t, nil, "", "", "mallory", 0), "login", "wrong-account", typev3.StatusCode_Found, false},
 		// Second pass: Keycloak handed back the same account, so this is the end of it and not a redirect loop.

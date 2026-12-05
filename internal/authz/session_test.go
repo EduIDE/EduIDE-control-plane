@@ -56,7 +56,7 @@ func TestSessionCookie(t *testing.T) {
 		{"no id token, tampered owner", refresh + "; " + sessionCookie + "=" + tampered, "login", "invalid-token", false, ""},
 		{"no id token, garbage cookie", refresh + "; " + sessionCookie + "=a.b.c.d", "login", "invalid-token", false, ""},
 		// A session cookie of another account is a login of that account on this host, so it gets the same one
-		// forced re-login as a valid ID token of another account (ADR 0005 amendment 2026-12-03).
+		// forced re-login as a valid ID token of another account (ADR 0024).
 		{"no id token, foreign owner", refresh + "; " + sess("mallory", in, "r1"), "login", "wrong-account", false, ""},
 		{"no id token, foreign owner after the re-login", refresh + "; " + sess("mallory", in, "r1") + "; " + reloginCookie + "=1", "deny", "not-owner", false, ""},
 		{"no id token, tossed garbage cookie after the real one", refresh + "; " + sess("alice", in, "r1") + "; " + sessionCookie + "=x.y.z.w", "allow", "owner", false, ""},

@@ -15,7 +15,7 @@ export interface AppConfig {
     keycloak: { url: string; realm: string; clientId: string };
     /**
      * Host of the sessions (`hosts.instance` of the control plane). That host has its own login cookie, so
-     * signing out goes through it first; without this the sign-out leaves that login behind.
+     * signing out goes through it first; unset or empty, the sign-out leaves that login behind.
      */
     instanceHost?: string;
     title?: string;
@@ -64,8 +64,9 @@ export function parseConfig(raw: unknown): AppConfig {
             throw new Error(`config.json: footerLinks.${key}.url must be an http(s) URL`);
         }
     }
-    // The host goes into a URL the page navigates to, so nothing that could carry a path, port or scheme.
-    if (c.instanceHost !== undefined && !/^[a-z0-9][a-z0-9.-]*$/i.test(c.instanceHost)) {
+    // "" is what the chart renders for an unset host and counts as unset. A host that is set goes into a URL the
+    // page navigates to, so nothing that could carry a path, port or scheme.
+    if (c.instanceHost && !/^[a-z0-9][a-z0-9.-]*$/i.test(c.instanceHost)) {
         throw new Error('config.json: instanceHost must be a host name');
     }
     const legal = { imprint: parseLegalPage('imprint', c.legal?.imprint), privacy: parseLegalPage('privacy', c.legal?.privacy) };

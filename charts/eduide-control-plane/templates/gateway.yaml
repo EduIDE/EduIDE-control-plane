@@ -78,7 +78,7 @@ spec:
       name: {{ .Values.oidc.clientSecretName }}
     redirectURL: https://{{ $host }}/oauth2/callback
     # authz answers this path itself, before the oauth2 filter: it expires the cookies of the host and sends the
-    # browser to the landing page, or to the Keycloak logout the landing page passes in "return" (ADR 0005).
+    # browser to the landing page, or to the Keycloak logout the landing page passes in "return" (ADR 0024).
     logoutPath: /oauth2/logout
     cookieDomain: {{ $host | quote }}
     cookieNames:

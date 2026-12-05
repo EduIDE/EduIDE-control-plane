@@ -28,6 +28,7 @@ The tables [decisions.md](decisions.md) list the grilling decisions G1 to G19 an
 | [0021](0021-admin-api-and-public-status.md) | Read-only admin API and public status | Accepted |
 | [0022](0022-launch-root-span.md) | The launch span is the root of the launch trace | Accepted |
 | [0023](0023-git-accounts-and-git-proxy.md) | Git accounts and the Git proxy | Accepted |
+| [0024](0024-account-switch-and-logout-across-the-two-hosts.md) | An account switch re-authenticates on the instance host, and the logout path clears it | Accepted |
 
 ## Format
 

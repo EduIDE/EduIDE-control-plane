@@ -1,4 +1,4 @@
-// Package authz is the Envoy ext_authz server of ADR 0005. It verifies the ID
+// Package authz is the Envoy ext_authz server of ADR 0005, refined by ADR 0024. It verifies the ID
 // token cookie itself and lets a request pass to a session only for its owner.
 package authz
 
@@ -244,16 +244,16 @@ func (s *Server) decide(ctx context.Context, h *authv3.AttributeContext_HttpRequ
 	return deny(reason), user
 }
 
-// wrongAccount answers a request to somebody else's session while this host holds a valid login of a different
-// account. The first attempt expires those cookies and restarts the login: after an account switch on the
-// landing page Keycloak's SSO session already names the new account, so the user lands in the session. Keycloak
-// can just as well hand back the same account (a session link of another user, or no switch at all), and the
-// browser would come back a non-owner again. The marker cookie ends it there: the second pass is a 403 that
-// names the cause. Envoy Gateway cannot put prompt=login or prompt=select_account on the authorization request,
-// so one bounded attempt is all authz can do.
+// wrongAccount (ADR 0024) answers a request to somebody else's session while this host holds a valid login of
+// a different account. The first attempt expires those cookies and restarts the login: after an account switch
+// on the landing page Keycloak's SSO session already names the new account, so the user lands in the session.
+// Keycloak can just as well hand back the same account (a session link of another user, or no switch at all),
+// and the browser would come back a non-owner again. The marker cookie ends it there: the second pass is a 403
+// that names the cause. Envoy Gateway cannot put prompt=login or prompt=select_account on the authorization
+// request, so one bounded attempt is all authz can do.
 //
 // Only page navigations are restarted. An XHR or WebSocket cannot follow the redirect, and expiring the cookies
-// for it would take the login of an IDE open in another tab of the same browser with it (amendment 2026-11-19).
+// for it would take the login of an IDE open in another tab with it (ADR 0005, amendment 2026-11-19).
 func (s *Server) wrongAccount(h *authv3.AttributeContext_HttpRequest, expire []string, retried bool) decision {
 	if retried || !navigation(h) {
 		d := deny("not-owner")
@@ -289,11 +289,11 @@ func wrongAccountPage(host string) string {
 		`<p><a href="https://` + h + `/oauth2/logout">Sign out of ` + h + `</a>, then open the session again.</p>`
 }
 
-// logout answers the logoutPath of the SecurityPolicy itself, before the oauth2 filter gets it: it expires the
-// cookies of this host and sends the browser on. Envoy's own logout would end the Keycloak session too and land
-// the browser on the instance host root, which serves no page. The landing page passes its Keycloak logout URL
-// in "return" so that one click ends both logins; only the issuer's own host is accepted there, so the path
-// cannot be turned into an open redirect.
+// logout (ADR 0024) answers the logoutPath of the SecurityPolicy itself, before the oauth2 filter gets it: it
+// expires the cookies of this host and sends the browser on. Envoy's own logout would end the Keycloak session
+// too and land the browser on the instance host root, which serves no page. The landing page passes its
+// Keycloak logout URL in "return" so that one click ends both logins; only the issuer's own host is accepted
+// there, so the path cannot be turned into an open redirect.
 func (s *Server) logout(h *authv3.AttributeContext_HttpRequest, expire []string) decision {
 	return decision{result: "login", reason: "logout",
 		redirect: &redirect{location: s.logoutTarget(h.GetPath()), expire: expire}}
