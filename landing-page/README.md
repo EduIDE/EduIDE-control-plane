@@ -47,6 +47,10 @@ Optional keys: `hstsIncludeSubdomains` (default `true`, adds `includeSubDomains`
 
 For local development copy that file (with `legal`) to `public/config.json` (git-ignored) and run `npm run dev`. Put Markdown files for the `path` variant in `public/legal/`.
 
+## Install as an app
+
+The landing page ships a web app manifest (`public/manifest.webmanifest`), so Chrome and Edge offer "Install EduIDE". An installed app window hands Ctrl/Cmd+W, +T and +N to the page, so the IDE can use these VS Code shortcuts. A session opens in the same window (the landing page navigates to the session host), so it stays inside the app. There is no service worker; the app needs a network connection.
+
 ## Admin panel
 
 The panel needs the Keycloak role that the service config names (`oidc.admin`, see ADR 0021 and the install guide). The service checks the role on every request. The landing page asks `GET /api/v1/admin/status` once: only on `200` the avatar menu shows an "Admin" entry. With `403` or `404` the entry stays hidden, and opening `/admin` directly shows "No access". The check in the browser is a convenience, not a protection.
