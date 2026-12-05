@@ -27,6 +27,14 @@
 {{- end }}
 {{- end }}
 {{- $_ := set $cfg "legal" $legalCfg }}
+{{- /* The footer shows "EduIDE <version>" to every visitor: the running image unless the values set attribution.version. */}}
+{{- $footer := $cfg.footerLinks | default dict }}
+{{- $attribution := $footer.attribution | default dict }}
+{{- if not $attribution.version }}
+{{- $_ := set $attribution "version" (.Values.image.tag | default .Chart.AppVersion) }}
+{{- end }}
+{{- $_ := set $footer "attribution" $attribution }}
+{{- $_ := set $cfg "footerLinks" $footer }}
 {{- $name := printf "%s-landing-page" .Release.Name | trunc 63 | trimSuffix "-" }}
 {{- $labels := dict "app.kubernetes.io/name" "eduide-landing-page" "app.kubernetes.io/instance" .Release.Name }}
 apiVersion: v1

@@ -4,6 +4,12 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 
 ## [Unreleased]
 
+### For users
+
+#### Administrators
+
+- **The landing page shows its version.** The footer of every page, also without signing in, reads "EduIDE 3.1.1" instead of "EduIDE". The `eduide-landing-page` chart fills `footerLinks.attribution.version` of `config.json` with `image.tag`, else the chart appVersion; a value set in `config.footerLinks.attribution.version` still wins.
+
 ## [3.1.1] - 2026-12-03
 
 EduIDE 3.1.1 fixes Git accounts for GitHub: a connected account no longer stops working eight hours after it was connected.
