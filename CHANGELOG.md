@@ -4,18 +4,33 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 
 ## [Unreleased]
 
-### Added
+## [3.2.0] - 2026-12-07
 
-- **The landing page shows its version.** The footer of every page, also without signing in, reads "EduIDE 3.1.1" instead of "EduIDE". The `eduide-landing-page` chart fills `footerLinks.attribution.version` of `config.json` with `image.tag`, else the chart appVersion; a value set in `config.footerLinks.attribution.version` still wins, and an empty value hides the version.
-- "Sign out" on the landing page can now take the instance host with it. Set `config.instanceHost` of the `eduide-landing-page` chart to the instance host; the landing page then signs out there first and only then at Keycloak, so no login stays behind in the browser
+EduIDE 3.2.0 makes the landing page installable as an app, shows the release version in its footer, and fixes switching accounts.
 
-### Fixed
+### For users
 
-- Switching accounts no longer locks the new account out of its own sessions. The instance host keeps a login of its own that the landing page cannot touch, so opening a session after a switch answered `403 Access denied`. authz now restarts the login once when such a browser opens a session page, which after a switch silently picks up the new account; a login that stays the same account still ends in a 403, now with a page that names the cause and links the sign-out of that host. Requests from inside a running IDE are answered straight away and never restart a login (ADR 0024)
+#### Students
+
+- **Install EduIDE as an app.** The browser offers to install the landing page as an app. In the installed app window the browser hands Ctrl/Cmd+W, +N and +Shift+T to the IDE, which closes a file, creates a file and reopens a closed file with them; sessions open in the same window.
+- **Switching accounts works.** After signing out and in with another account, opening a session no longer answers `403 Access denied`. authz restarts the login once when such a browser opens a session page and picks up the new account. A login that stays the same account still ends in a 403, now with a page that names the cause and links the sign-out of the instance host.
+- **The footer shows the version.** Every page, also without signing in, reads "EduIDE 3.2.0" instead of "EduIDE".
+
+#### Administrators
+
+- The `eduide-landing-page` chart fills `footerLinks.attribution.version` of `config.json` with `image.tag`, else the chart appVersion. A value set in `config.footerLinks.attribution.version` still wins, and an empty value hides the version.
+- "Sign out" on the landing page can take the instance host with it. Set `config.instanceHost` of the `eduide-landing-page` chart to the instance host; the landing page then signs out there first and only then at Keycloak, so no login stays behind in the browser.
+- Requests from inside a running IDE are answered straight away and never restart a login (ADR 0024).
+- The static server of the landing page serves `.webmanifest` as `application/manifest+json`.
+- **Upgrade order** as before: the CRD chart first, then the control plane chart per deployment. The CRDs and the REST API did not change.
 
 ### Security
 
-- Landing page: dompurify 3.5.1, which closes a `SAFE_FOR_TEMPLATES` bypass (GHSA-hrxw-jjj6-2g2j, high). The landing page sanitizes only the legal Markdown of the deployment and does not use `SAFE_FOR_TEMPLATES`, so it was not exploitable here
+- Landing page: dompurify 3.5.1, which closes a `SAFE_FOR_TEMPLATES` bypass (GHSA-hrxw-jjj6-2g2j, high). The landing page sanitizes only the legal Markdown of the deployment and does not use `SAFE_FOR_TEMPLATES`, so it was not exploitable here.
+
+### Other
+
+- Docs: the approval note for older images and the sign of `maxInstances` in the pool-empty runbook are corrected.
 
 ## [3.1.1] - 2026-12-03
 
