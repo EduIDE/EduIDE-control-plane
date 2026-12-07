@@ -2,6 +2,13 @@ import { createContext, useContext } from 'react';
 
 const en = {
     'brand.logoAlt': 'EduIDE',
+    'announcement.label': 'Announcements',
+    'announcement.dismiss': 'Dismiss announcement',
+    'announcement.more': 'More',
+    'announcement.today': 'Today',
+    'announcement.soon': 'Soon',
+    'announcement.live': 'In progress',
+    'announcement.after': 'Ended',
     'greeting.back': 'Welcome back, {name}',
     'greeting.backAnon': 'Welcome back',
     'greeting.new': 'Welcome, {name}',
@@ -174,6 +181,13 @@ export type MessageKey = keyof typeof en;
 
 const de: Record<MessageKey, string> = {
     'brand.logoAlt': 'EduIDE',
+    'announcement.label': 'Ankündigungen',
+    'announcement.dismiss': 'Ankündigung ausblenden',
+    'announcement.more': 'Mehr',
+    'announcement.today': 'Heute',
+    'announcement.soon': 'Demnächst',
+    'announcement.live': 'Läuft gerade',
+    'announcement.after': 'Beendet',
     'greeting.back': 'Willkommen zurück, {name}',
     'greeting.backAnon': 'Willkommen zurück',
     'greeting.new': 'Willkommen, {name}',

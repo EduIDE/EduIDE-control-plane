@@ -1,0 +1,163 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: announcements.eduide.github.io
+spec:
+  group: eduide.github.io
+  names:
+    categories:
+    - eduide
+    kind: Announcement
+    listKind: AnnouncementList
+    plural: announcements
+    shortNames:
+    - idea
+    singular: announcement
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.startsAt
+      name: Starts
+      type: date
+    - jsonPath: .spec.endsAt
+      name: Ends
+      type: date
+    - jsonPath: .spec.ide
+      name: IDE
+      type: boolean
+    - jsonPath: .spec.revision
+      name: Revision
+      type: integer
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Announcement is a message for the landing page and optionally
+          for sessions.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              AnnouncementSpec is a message admins show on the landing page and, with ide, in sessions (U19, ADR 0025).
+              startsAt and endsAt bound when the landing page shows it. The optional event window is the announced thing
+              itself, such as a maintenance; it drives the banner tone and the IDE notices.
+            properties:
+              endsAt:
+                format: date-time
+                type: string
+              eventEndsAt:
+                format: date-time
+                type: string
+              eventStartsAt:
+                format: date-time
+                type: string
+              ide:
+                description: IDE also sends the message as a notice to sessions.
+                type: boolean
+              link:
+                description: Link is an optional URL with the lowercase scheme http
+                  or https, a host, no credentials and no whitespace.
+                maxLength: 2048
+                pattern: ^https?://[^\s@/]+(/\S*)?$
+                type: string
+              message:
+                description: Message is plain text; newlines are allowed, other control
+                  characters are not.
+                maxLength: 1024
+                minLength: 1
+                type: string
+                x-kubernetes-validations:
+                - message: message must not contain control characters other than
+                    newline
+                  rule: '!self.matches(''[\\x00-\\x09\\x0b-\\x1f\\x7f]'')'
+                - message: message must not be blank
+                  rule: self.trim() != ''
+                - message: message must not contain bidirectional control characters
+                  rule: '!self.matches(''[\\x{202a}-\\x{202e}\\x{2066}-\\x{2069}]'')'
+              revision:
+                default: 1
+                description: |-
+                  Revision is set by the service. Raising it shows the banner again to visitors who dismissed it and
+                  notifies sessions again.
+                format: int32
+                minimum: 1
+                type: integer
+              startsAt:
+                format: date-time
+                type: string
+            required:
+            - endsAt
+            - message
+            - revision
+            - startsAt
+            type: object
+            x-kubernetes-validations:
+            - message: endsAt must be after startsAt
+              rule: self.endsAt > self.startsAt
+            - message: the display window is at most 30 days
+              rule: timestamp(self.endsAt) - timestamp(self.startsAt) <= duration('720h')
+            - message: eventStartsAt and eventEndsAt go together
+              rule: has(self.eventStartsAt) == has(self.eventEndsAt)
+            - message: eventEndsAt must be after eventStartsAt
+              rule: '!has(self.eventStartsAt) || self.eventEndsAt > self.eventStartsAt'
+            - message: eventStartsAt must not be after endsAt
+              rule: '!has(self.eventStartsAt) || self.eventStartsAt <= self.endsAt'
+          status:
+            properties:
+              createdBy:
+                description: AnnouncementAuthor is an admin and when they acted. Admins
+                  appear by name on purpose (ADR 0025).
+                properties:
+                  at:
+                    format: date-time
+                    type: string
+                  name:
+                    type: string
+                required:
+                - at
+                - name
+                type: object
+              sentTo:
+                description: SentTo counts the sessions that exist now and got a notice
+                  for the current revision.
+                format: int32
+                type: integer
+              updatedBy:
+                description: AnnouncementAuthor is an admin and when they acted. Admins
+                  appear by name on purpose (ADR 0025).
+                properties:
+                  at:
+                    format: date-time
+                    type: string
+                  name:
+                    type: string
+                required:
+                - at
+                - name
+                type: object
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

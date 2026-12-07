@@ -27,6 +27,9 @@ var publicPaths = []string{
 	"templates[].startEstimate.none", "templates[].startEstimate.none.seconds",
 	"templates[].startEstimate.volume", "templates[].startEstimate.volume.seconds", "templates[].warm",
 	// Only with configured Git providers (ADR 0023): what the landing page needs for its connect buttons.
+	// Active announcements (U19): never ide, revision, status or the audit names.
+	"announcements", "announcements[].id", "announcements[].message", "announcements[].link", "announcements[].startsAt", "announcements[].endsAt",
+	"announcements[].eventStartsAt", "announcements[].eventEndsAt",
 	"gitProviders", "gitProviders[].name", "gitProviders[].type", "gitProviders[].host", "gitProviders[].displayName",
 }
 
@@ -59,7 +62,19 @@ func publicGet(t *testing.T, e *env, hdr ...string) (PublicStatus, *httptest.Res
 
 func TestPublicStatusAllowlist(t *testing.T) {
 	objs := fixture()
+	objs = append(objs, announcement("ann-a", "Maintenance on Friday", -time.Hour, 48*time.Hour, 24*time.Hour, 26*time.Hour))
 	e := newAdminEnv(t, nil, objs...)
+	var ann v1alpha1.Announcement
+	_ = e.k.Get(context.Background(), client.ObjectKey{Namespace: testNS, Name: "ann-a"}, &ann)
+	ann.Spec.IDE, ann.Spec.Link = true, "https://maint.example.com/"
+	ann.Status.CreatedBy = &v1alpha1.AnnouncementAuthor{Name: "adminuser", At: metav1.NewTime(adminNow)}
+	ann.Status.UpdatedBy, ann.Status.SentTo = ann.Status.CreatedBy, 7
+	if err := e.k.Update(context.Background(), &ann); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.k.Status().Update(context.Background(), &ann); err != nil {
+		t.Fatal(err)
+	}
 	// real data: starts of several users with warm and volume samples, failures, an idle ready pool
 	hub := e.srv.hub
 	hub.starts.add("java", startSample{at: adminNow.Add(-time.Minute), dur: 800 * time.Millisecond, warm: true})
@@ -100,12 +115,12 @@ func TestPublicStatusAllowlist(t *testing.T) {
 	if len(extra) > 0 {
 		t.Fatalf("fields outside the allowlist: %v\n%s", extra, body)
 	}
-	for _, must := range []string{"overall", "updatedAt", "parts.signIn", "parts.starting", "parts.workspaces", "templates[].name", "templates[].displayName", "templates[].logoUrl", "templates[].startEstimate.none.seconds", "templates[].startEstimate.volume.seconds", "templates[].warm"} {
+	for _, must := range []string{"overall", "updatedAt", "parts.signIn", "parts.starting", "parts.workspaces", "templates[].name", "templates[].displayName", "templates[].logoUrl", "templates[].startEstimate.none.seconds", "templates[].startEstimate.volume.seconds", "templates[].warm", "announcements[].id", "announcements[].message", "announcements[].link", "announcements[].startsAt", "announcements[].endsAt", "announcements[].eventStartsAt", "announcements[].eventEndsAt"} {
 		if !got[must] {
 			t.Errorf("expected field %s missing: %s", must, body)
 		}
 	}
-	for _, bad := range []string{"alice", "bob", "carol", "s-aaaaaaaaaa", "s-ffffffffff", "ws-w1", "ws-w2", "java-pool", "ip-10-0-0-7", "capacity-exhausted", "s.example.org", "kc.example.org", "ownerHash", "inst-secret-id", "ab12cde", secretVal} {
+	for _, bad := range []string{"alice", "bob", "carol", "s-aaaaaaaaaa", "s-ffffffffff", "ws-w1", "ws-w2", "java-pool", "ip-10-0-0-7", "capacity-exhausted", "s.example.org", "kc.example.org", "ownerHash", "inst-secret-id", "ab12cde", secretVal, "adminuser", `"ide"`, `"revision"`, "createdBy", "updatedBy", "sentTo"} {
 		if strings.Contains(body, bad) {
 			t.Errorf("response contains %q: %s", bad, body)
 		}

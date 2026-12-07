@@ -4,6 +4,11 @@ export interface Notice {
   at?: string;
   // Only with git-approval: the landing page link that approves a repository for this session.
   url?: string;
+  // Only with info: id for dedupe across reloads, optional http(s) link and event window (RFC3339).
+  id?: string;
+  link?: string;
+  eventStartsAt?: string;
+  eventEndsAt?: string;
 }
 
 export interface LocalSession {
@@ -37,9 +42,41 @@ export function approveTarget(n: Notice): string | undefined {
   return n.kind === "git-approval" && n.url && /^https?:\/\//i.test(n.url) ? n.url : undefined;
 }
 
+// The link the Open link button opens: only an http(s) URL.
+export function linkTarget(n: Notice): string | undefined {
+  return n.kind === "info" && n.link && /^https?:\/\/[^\s@/]+(\/\S*)?$/.test(n.link) ? n.link : undefined;
+}
+
+// Message plus the event window in the given locale and time zone, e.g. "Msg (Fri, 12 Dec, 18:00-20:00)".
+export function noticeText(n: Notice, locale?: string, timeZone?: string): string {
+  if (n.kind !== "info" || !n.eventStartsAt || !n.eventEndsAt) {
+    return n.message;
+  }
+  const a = new Date(n.eventStartsAt);
+  const b = new Date(n.eventEndsAt);
+  if (isNaN(a.getTime()) || isNaN(b.getTime())) {
+    return n.message;
+  }
+  const make = (l?: string) => ({
+    day: new Intl.DateTimeFormat(l, { weekday: "short", day: "numeric", month: "short", timeZone }),
+    time: new Intl.DateTimeFormat(l, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }),
+  });
+  let f;
+  try {
+    f = make(locale);
+  } catch {
+    f = make(undefined);
+  }
+  const full = (d: Date) => `${f.day.format(d)}, ${f.time.format(d)}`;
+  const sameDay = f.day.format(a) === f.day.format(b);
+  const window = sameDay ? `${full(a)}-${f.time.format(b)}` : `${full(a)} - ${full(b)}`;
+  return `${n.message} (${window})`;
+}
+
 const STORE_KEY = "eduide.shownNotices";
 const MAX_REMEMBERED = 32;
-const noticeKey = (n: Notice) => `${n.kind}|${n.at ?? ""}|${n.url ?? ""}|${n.message}`;
+// The id is part of the key: the same message with a new id (other trigger or revision) must show again.
+const noticeKey = (n: Notice) => `${n.kind}|${n.id ?? ""}|${n.at ?? ""}|${n.url ?? ""}|${n.message}`;
 
 export class AgentClient {
   private version = 0;
@@ -128,7 +165,8 @@ export class AgentClient {
       }
       this.seen.add(k);
       // Notices with an end time are remembered by kind and end time; the end time ends their relevance.
-      const pk = n.at ? `${n.kind}|${n.at}` : undefined;
+      // Info notices with an id are remembered by id, independent of at.
+      const pk = n.kind === "info" && n.id ? `info|${n.id}` : n.at ? `${n.kind}|${n.at}` : undefined;
       const shown = pk ? this.o.store?.get<string[]>(STORE_KEY, []) ?? [] : [];
       if (pk && shown.includes(pk)) {
         continue;

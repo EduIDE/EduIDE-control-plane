@@ -95,6 +95,7 @@ func run() error {
 			&v1alpha1.IDEWorkspace{}: {Label: managed},
 			&v1alpha1.IDETemplate{}:  nsOnly,
 			&v1alpha1.IDEPool{}:      nsOnly,
+			&v1alpha1.Announcement{}: nsOnly, // written by admins through the service, not managed-by labelled
 		},
 	})
 	if err != nil {
@@ -117,6 +118,7 @@ func run() error {
 	if err := errors.Join(
 		func() error { _, err := c.GetInformer(ctx, &v1alpha1.IDETemplate{}); return err }(),
 		func() error { _, err := c.GetInformer(ctx, &v1alpha1.IDEPool{}); return err }(),
+		func() error { _, err := c.GetInformer(ctx, &v1alpha1.Announcement{}); return err }(),
 	); err != nil {
 		return err
 	}

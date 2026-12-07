@@ -15,6 +15,7 @@ var requiredResources = []string{
 	"idepools", "idepools/status",
 	"idesessions", "idesessions/status",
 	"ideworkspaces", "ideworkspaces/status",
+	"announcements", "announcements/status",
 }
 
 // CheckCRDs fails when the cluster does not serve the EduIDE API this operator needs (G10).

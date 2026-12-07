@@ -277,6 +277,64 @@ func TestNotifyValidation(t *testing.T) {
 	}
 }
 
+func TestNotifyAnnouncementFields(t *testing.T) {
+	h := newAgent(t, "1").ControlHandler()
+	soon := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	later := time.Now().Add(2 * time.Hour).UTC().Format(time.RFC3339)
+	ev := `"eventStartsAt":"` + soon + `","eventEndsAt":"` + later + `"`
+	for body, want := range map[string]int{
+		`{"kind":"info","message":"m","id":"ann-1.1","link":"https://status.example.org/x?a=1",` + ev + `}`: 204,
+		`{"kind":"info","message":"m","id":"ann-1.1"}`:                                                      204,
+		`{"kind":"info","message":"m"}`:                                                                     204,
+		`{"kind":"idle-warning","message":"m","id":"ann-1.1"}`:                                              400,
+		`{"kind":"max-warning","message":"m","link":"https://example.org"}`:                                 400,
+		`{"kind":"idle-warning","message":"m",` + ev + `}`:                                                  400,
+		`{"kind":"info","message":"m","link":"javascript:alert(1)"}`:                                        400,
+		`{"kind":"info","message":"m","link":"ftp://example.org/x"}`:                                        400,
+		`{"kind":"info","message":"m","link":"/relative"}`:                                                  400,
+		`{"kind":"info","message":"m","link":"HTTPS://example.org/x"}`:                                      400,
+		`{"kind":"info","message":"m","link":"https://user:pw@example.org/x"}`:                              400,
+		`{"kind":"info","message":"m","link":"https://example.org/a b"}`:                                    400,
+		`{"kind":"info","message":"m","link":"https://"}`:                                                   400,
+		`{"kind":"info","message":"m","eventStartsAt":"` + soon + `"}`:                                      400,
+		`{"kind":"info","message":"m","eventEndsAt":"` + later + `"}`:                                       400,
+	} {
+		if w := do(t, h, "POST", "/v1/notify", body, bearer); w.Code != want {
+			t.Errorf("%.80s: %d, want %d", body, w.Code, want)
+		}
+	}
+}
+
+func TestAnnouncementPassesThroughAndExpires(t *testing.T) {
+	a := newAgent(t, "1")
+	soon := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	later := time.Now().Add(2 * time.Hour).UTC().Format(time.RFC3339)
+	past := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
+	for _, b := range []string{
+		`{"kind":"info","message":"m","id":"ann-1.2","link":"https://example.org/x","eventStartsAt":"` + soon + `","eventEndsAt":"` + later + `"}`,
+		`{"kind":"info","message":"old","id":"ann-2.1","eventStartsAt":"` + past + `","eventEndsAt":"` + past + `"}`,
+	} {
+		if w := do(t, a.ControlHandler(), "POST", "/v1/notify", b, bearer); w.Code != 204 {
+			t.Fatalf("notify: %d", w.Code)
+		}
+	}
+	s, _ := poll(t, a, "after=0&timeout=0")
+	if s.Notices == nil || len(*s.Notices) != 1 {
+		t.Fatalf("notices: %+v", s.Notices)
+	}
+	n := (*s.Notices)[0]
+	if n.Id == nil || *n.Id != "ann-1.2" || n.Link == nil || *n.Link != "https://example.org/x" || n.EventStartsAt == nil || n.EventEndsAt == nil || n.At != nil {
+		t.Errorf("fields lost: %+v", n)
+	}
+	// A queued notice whose event ends later disappears from the snapshot.
+	a.mu.Lock()
+	a.notices[0].EventEndsAt = new(time.Now().Add(-time.Second))
+	a.mu.Unlock()
+	if s, _ := poll(t, a, "after=0&timeout=0"); s.Notices != nil {
+		t.Errorf("ended event still served: %+v", s.Notices)
+	}
+}
+
 func TestReadyzFlips(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

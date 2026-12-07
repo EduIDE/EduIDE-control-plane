@@ -86,9 +86,21 @@ type Milestone struct {
 // Notice defines model for Notice.
 type Notice struct {
 	// At When the session will end.
-	At      *time.Time `json:"at,omitempty"`
-	Kind    NoticeKind `json:"kind"`
-	Message string     `json:"message"`
+	At *time.Time `json:"at,omitempty"`
+
+	// EventEndsAt Only with `info`: end of the announced event.
+	EventEndsAt *time.Time `json:"eventEndsAt,omitempty"`
+
+	// EventStartsAt Only with `info`: start of the announced event. The extension appends the event window in local time.
+	EventStartsAt *time.Time `json:"eventStartsAt,omitempty"`
+
+	// Id Only with `info` from an announcement (ADR 0025): `<name>.<revision>:start` or `<name>.<revision>:soon`, equal to the bookkeeping key of the operator (`:soon` when one notice covers both triggers). The extension shows a notice with an id once, also across IDE reloads; the id is part of its dedupe key.
+	Id   *string    `json:"id,omitempty"`
+	Kind NoticeKind `json:"kind"`
+
+	// Link Only with `info`: a link (lowercase `http://` or `https://`, a host, no credentials, no whitespace) the extension shows as a button that opens it in the browser.
+	Link    *string `json:"link,omitempty"`
+	Message string  `json:"message"`
 
 	// Url Only with `git-approval`: the landing page link that approves the repository. The extension shows it as a button that opens the link in the browser.
 	Url *string `json:"url,omitempty"`

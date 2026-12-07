@@ -12,12 +12,14 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/EduIDE/EduIDE-control-plane/internal/agentapi"
@@ -231,11 +233,34 @@ func (a *Agent) status(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, st)
 }
 
+// validAnnouncementFields checks the fields only an info notice may carry (ADR 0025).
+func validAnnouncementFields(n agentapi.Notice) bool {
+	if n.Id == nil && n.Link == nil && n.EventStartsAt == nil && n.EventEndsAt == nil {
+		return true
+	}
+	if n.Kind != agentapi.Info || (n.EventStartsAt == nil) != (n.EventEndsAt == nil) {
+		return false
+	}
+	if n.Link != nil {
+		// Same rule as the CRD pattern: lowercase http or https, a host, no credentials, no whitespace.
+		l := *n.Link
+		u, err := url.Parse(l)
+		return err == nil && (strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://")) && u.Host != "" && u.User == nil &&
+			!strings.ContainsFunc(l, unicode.IsSpace) && len(l) <= 2048
+	}
+	return true
+}
+
 func (a *Agent) notify(w http.ResponseWriter, r *http.Request) {
 	var n agentapi.Notice
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxClaimBytes)).Decode(&n); err != nil ||
-		!n.Kind.Valid() || n.Kind == agentapi.GitApproval || utf8.RuneCountInString(n.Message) > 1024 {
+		!n.Kind.Valid() || n.Kind == agentapi.GitApproval || utf8.RuneCountInString(n.Message) > 1024 || !validAnnouncementFields(n) {
 		http.Error(w, "invalid notice", http.StatusBadRequest)
+		return
+	}
+	if n.EventEndsAt != nil && n.EventEndsAt.Before(time.Now()) {
+		a.log.Info("expired notice dropped", "kind", string(n.Kind))
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	if n.At != nil && n.At.Before(time.Now()) {
@@ -330,7 +355,7 @@ func (a *Agent) snapshot(approvals bool) (agentapi.LocalSession, <-chan struct{}
 	}
 	// A notice can expire while it waits in the queue.
 	n := slices.DeleteFunc(slices.Clone(a.notices), func(n agentapi.Notice) bool {
-		return n.At != nil && n.At.Before(time.Now()) || n.Kind == agentapi.GitApproval && !approvals
+		return n.At != nil && n.At.Before(time.Now()) || n.EventEndsAt != nil && n.EventEndsAt.Before(time.Now()) || n.Kind == agentapi.GitApproval && !approvals
 	})
 	if len(n) > 0 {
 		s.Notices = &n
