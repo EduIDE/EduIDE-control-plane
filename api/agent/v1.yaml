@@ -183,8 +183,8 @@ components:
         at: {type: string, format: date-time, description: "When the session will end."}
         url: {type: string, maxLength: 2048, description: "Only with `git-approval`: the landing page link that approves the repository. The extension shows it as a button that opens the link in the browser."}
         id: {type: string, maxLength: 128, description: "Only with `info` from an announcement (ADR 0025): `<name>.<revision>:start` or `<name>.<revision>:soon`, equal to the bookkeeping key of the operator (`:soon` when one notice covers both triggers). The extension shows a notice with an id once, also across IDE reloads; the id is part of its dedupe key."}
-        link: {type: string, maxLength: 2048, description: "Only with `info`: a link (lowercase `http://` or `https://`, a host, no credentials, no whitespace) the extension shows as a button that opens it in the browser."}
-        eventStartsAt: {type: string, format: date-time, description: "Only with `info`: start of the announced event. The extension appends the event window in local time."}
+        link: {type: string, maxLength: 2048, description: "Only with `info`: a link (lowercase `http://` or `https://`, a non-empty authority without whitespace, `@`, `/`, `?` and `#`, then optionally a path, query or fragment without whitespace; at most 2048 characters) the extension shows as a button that opens it in the browser."}
+        eventStartsAt: {type: string, format: date-time, description: "Only with `info`: start of the announced event. The extension appends the event window in the time zone of the extension host, with its short name."}
         eventEndsAt: {type: string, format: date-time, description: "Only with `info`: end of the announced event."}
     GitHosts:
       type: object

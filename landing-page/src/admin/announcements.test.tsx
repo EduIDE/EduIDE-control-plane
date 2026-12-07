@@ -272,6 +272,44 @@ describe('edit', () => {
     });
 });
 
+describe('edit details', () => {
+    it('sends the original timestamps, with seconds, for fields the admin did not change', async () => {
+        const stamped = item('ann-s', {
+            startsAt: '2026-12-20T10:00:37Z',
+            endsAt: '2026-12-22T10:00:41Z',
+            eventStartsAt: '2026-12-21T18:00:12Z',
+            eventEndsAt: '2026-12-21T20:00:59Z'
+        });
+        const mock = await open([stamped]);
+        fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+        type('Message', 'Only the text changed');
+        await submit();
+        const body = mock.put.mock.calls[0][1].body;
+        expect(body).toMatchObject({
+            startsAt: '2026-12-20T10:00:37Z',
+            endsAt: '2026-12-22T10:00:41Z',
+            eventStartsAt: '2026-12-21T18:00:12Z',
+            eventEndsAt: '2026-12-21T20:00:59Z',
+            showAsNew: false
+        });
+    });
+
+    it('a save that finishes late does not close a newer editor', async () => {
+        const mock = await open();
+        let finish: (v: unknown) => void = () => undefined;
+        mock.put.mockImplementation(() => new Promise(resolve => (finish = resolve)));
+        const li = screen.getByText('Message of ann-active').closest('li') as HTMLElement;
+        fireEvent.click(within(li).getByRole('button', { name: 'Edit' }));
+        await submit();
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        fireEvent.click(screen.getByRole('button', { name: 'New announcement' }));
+        const gets = mock.get.mock.calls.length;
+        await act(async () => finish({ data: LIST[0], error: undefined, response: { status: 200 } }));
+        expect((screen.getByLabelText('Message') as HTMLTextAreaElement).value).toBe('');
+        await waitFor(() => expect(mock.get.mock.calls.length).toBeGreaterThan(gets));
+    });
+});
+
 describe('delete', () => {
     it('asks first, cancel keeps it, confirm deletes and reloads', async () => {
         const mock = await open();

@@ -313,11 +313,11 @@ test("noticeText appends the event window in the given locale and zone", () => {
   const text = (n: Notice, l: string, z: string) => noticeText(n, l, z).replace(/,/g, "");
   const base: Notice = { kind: "info", message: "Maintenance" };
   const sameDay = { ...base, eventStartsAt: "2026-12-11T18:00:00Z", eventEndsAt: "2026-12-11T20:00:00Z" };
-  assert.equal(text(sameDay, "en-GB", "UTC"), "Maintenance (Fri 11 Dec 18:00-20:00)");
-  assert.match(text(sameDay, "de", "UTC"), /^Maintenance \(Fr\.? 11\. Dez\.? 18:00-20:00\)$/);
+  assert.equal(text(sameDay, "en-GB", "UTC"), "Maintenance (Fri 11 Dec 18:00-20:00 UTC)");
+  assert.match(text(sameDay, "de", "UTC"), /^Maintenance \(Fr\.? 11\. Dez\.? 18:00-20:00 UTC\)$/);
   const nextDay = { ...sameDay, eventEndsAt: "2026-12-12T02:00:00Z" };
-  assert.equal(text(nextDay, "en-GB", "UTC"), "Maintenance (Fri 11 Dec 18:00 - Sat 12 Dec 02:00)");
-  assert.equal(text(nextDay, "en-GB", "Europe/Berlin"), "Maintenance (Fri 11 Dec 19:00 - Sat 12 Dec 03:00)");
+  assert.equal(text(nextDay, "en-GB", "UTC"), "Maintenance (Fri 11 Dec 18:00 - Sat 12 Dec 02:00 UTC)");
+  assert.equal(text(nextDay, "en-GB", "Europe/Berlin"), "Maintenance (Fri 11 Dec 19:00 - Sat 12 Dec 03:00 CET)");
   assert.equal(text({ ...base, eventStartsAt: sameDay.eventStartsAt }, "en-GB", "UTC"), "Maintenance");
   assert.equal(text({ ...base, eventStartsAt: "x", eventEndsAt: "y" }, "en-GB", "UTC"), "Maintenance");
   assert.equal(noticeText(sameDay, "not a locale!!", "UTC").startsWith("Maintenance ("), true);
@@ -327,8 +327,11 @@ test("linkTarget accepts only http(s) links on info notices", () => {
   const n = (link?: string): Notice => ({ kind: "info", message: "m", link });
   assert.equal(linkTarget(n("https://eduide.test/status")), "https://eduide.test/status");
   assert.equal(linkTarget(n("http://eduide.test/")), "http://eduide.test/");
-  for (const bad of ["javascript:alert(1)", "file:///etc/passwd", "ftp://x", "//x.test", "", "HTTPS://eduide.test/", "https://u:p@eduide.test/", "https://eduide.test/a b"]) {
+  for (const bad of ["javascript:alert(1)", "file:///etc/passwd", "ftp://x", "//x.test", "", "HTTPS://eduide.test/", "https://u:p@eduide.test/", "https://eduide.test/a b", "https://#x", "https://?q=1", "https://user@eduide.test", "https://eduide.test/" + "a".repeat(2040)]) {
     assert.equal(linkTarget(n(bad)), undefined, bad);
+  }
+  for (const ok of ["https://example.org?email=a@b", "https://example.org/%ZZ", "https://example.org/" + "é".repeat(1100)]) {
+    assert.equal(linkTarget(n(ok)), ok, ok);
   }
   assert.equal(linkTarget(n(undefined)), undefined);
 });

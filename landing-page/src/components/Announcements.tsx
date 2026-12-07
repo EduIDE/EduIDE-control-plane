@@ -52,7 +52,7 @@ export const AnnouncementBanner = ({ announcement: a, now, onDismiss }: BannerPr
     );
 };
 
-/** The public status is cached for 15 s by the service. A failed load shows nothing and never blocks the page. */
+/** The public status is cached for 15 s by the service. A failed first load shows nothing and never blocks the page; later failures keep the last list. */
 async function loadAnnouncements(baseUrl: string): Promise<PublicAnnouncement[]> {
     const res = await fetch(`${baseUrl}/status`);
     if (!res.ok) {
@@ -69,7 +69,10 @@ export const Announcements = ({ baseUrl, items }: { baseUrl: string; items?: Pub
     const { t } = useI18n();
     const now = useNow();
     const [dismissed, setDismissed] = useState(loadDismissed);
-    const shown = (data ?? []).filter(a => !dismissed.includes(dismissKey(a.id, announcementPhase(a, now))));
+    // The service filters by window too, but a retained answer (failed poll) must not show an expired banner.
+    const shown = (data ?? [])
+        .filter(a => Date.parse(a.startsAt) <= now && now < Date.parse(a.endsAt))
+        .filter(a => !dismissed.includes(dismissKey(a.id, announcementPhase(a, now))));
     if (shown.length === 0) {
         return undefined;
     }

@@ -67,13 +67,17 @@ func TestPublicStatusAllowlist(t *testing.T) {
 	var ann v1alpha1.Announcement
 	_ = e.k.Get(context.Background(), client.ObjectKey{Namespace: testNS, Name: "ann-a"}, &ann)
 	ann.Spec.IDE, ann.Spec.Link = true, "https://maint.example.com/"
-	ann.Status.CreatedBy = &v1alpha1.AnnouncementAuthor{Name: "adminuser", At: metav1.NewTime(adminNow)}
-	ann.Status.UpdatedBy, ann.Status.SentTo = ann.Status.CreatedBy, 7
 	if err := e.k.Update(context.Background(), &ann); err != nil {
 		t.Fatal(err)
 	}
+	// set after the spec update, which does not store status
+	ann.Status.CreatedBy = &v1alpha1.AnnouncementAuthor{Name: "adminuser", At: metav1.NewTime(adminNow)}
+	ann.Status.UpdatedBy, ann.Status.SentTo = ann.Status.CreatedBy, 7
 	if err := e.k.Status().Update(context.Background(), &ann); err != nil {
 		t.Fatal(err)
+	}
+	if got := getAnn(t, e, "ann-a"); got.Status.CreatedBy == nil || got.Status.SentTo != 7 {
+		t.Fatalf("the status was not stored: %+v", got.Status)
 	}
 	// real data: starts of several users with warm and volume samples, failures, an idle ready pool
 	hub := e.srv.hub

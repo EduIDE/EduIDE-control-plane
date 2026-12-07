@@ -58,8 +58,6 @@ func TestAnnouncementWindows(t *testing.T) {
 // readySession starts a session until it is Ready, so it is a target of announcements.
 func readySession(t *testing.T, name string) {
 	t.Helper()
-	// TestColdStartCreatesInstance reads the first recorded token, so these tests must not leave theirs behind.
-	t.Cleanup(func() { agent.set(func(a *fakeAgent) { a.tokens = nil }) })
 	tm := newTemplate("tpl-ann")
 	if err := k8s.Create(context.Background(), tm); err != nil && !strings.Contains(err.Error(), "already exists") {
 		t.Fatal(err)
@@ -376,11 +374,14 @@ func TestAnnouncementFailureIsNotRecordedAndRetried(t *testing.T) {
 	readySession(t, "s-ann-fail")
 	agent.set(func(a *fakeAgent) { a.notifyFail = true })
 	defer agent.set(func(a *fakeAgent) { a.notifyFail = false })
+	agent.mu.Lock()
+	baseline := agent.notifyTries
+	agent.mu.Unlock()
 	newAnnouncement(t, "ann-fail", nil)
-	eventually(t, "attempts", func() bool {
+	eventually(t, "failed attempts of this test", func() bool {
 		agent.mu.Lock()
 		defer agent.mu.Unlock()
-		return agent.notifyTries >= 2
+		return agent.notifyTries > baseline
 	})
 	if v := sentAnnotation("s-ann-fail"); v != "" {
 		t.Errorf("annotation %q after a failed send", v)

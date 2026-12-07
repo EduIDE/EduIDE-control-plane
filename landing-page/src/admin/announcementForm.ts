@@ -16,7 +16,7 @@ export const EMPTY_FORM: FormValues = { message: '', link: '', startsAt: '', end
 
 export const MAX_MESSAGE = 1024;
 const MAX_LINK = 2048;
-const LINK = /^https?:\/\/[^\s@/]+(\/\S*)?$/;
+const LINK = /^https?:\/\/[^\s@/?#]+([/?#]\S*)?$/;
 const MAX_DISPLAY_MS = 30 * 24 * 60 * 60 * 1000;
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -65,7 +65,7 @@ export function validate(form: FormValues): AdminKey[] {
     }
     // Same rule as the CRD pattern and the service: lowercase http or https, a host, no credentials, no whitespace.
     const link = form.link.trim();
-    if (link !== '' && (link.length > MAX_LINK || !LINK.test(link))) {
+    if (link !== '' && ([...link].length > MAX_LINK || !LINK.test(link))) {
         errors.push('ann.err.link');
     }
     const starts = fromLocalInput(form.startsAt);
@@ -91,8 +91,16 @@ export function validate(form: FormValues): AdminKey[] {
     return errors;
 }
 
-/** The request body. Optional parts are left out when empty. */
-export function toBody(form: FormValues): {
+type TimeField = 'startsAt' | 'endsAt' | 'eventStartsAt' | 'eventEndsAt';
+
+/** A field the admin did not change keeps its saved ISO timestamp (with seconds); an edited one is converted from the input. */
+const timeOf = (form: FormValues, field: TimeField, saved?: Partial<Record<TimeField, string>>): string | undefined => {
+    const original = saved?.[field];
+    return original && form[field] === toLocalInput(original) ? original : fromLocalInput(form[field]);
+};
+
+/** The request body. Optional parts are left out when empty. `saved` is the announcement being edited. */
+export function toBody(form: FormValues, saved?: Partial<Record<TimeField, string>>): {
     message: string;
     link?: string;
     startsAt: string;
@@ -104,10 +112,10 @@ export function toBody(form: FormValues): {
     return {
         message: form.message,
         link: form.link.trim() || undefined,
-        startsAt: fromLocalInput(form.startsAt)!,
-        endsAt: fromLocalInput(form.endsAt)!,
-        eventStartsAt: fromLocalInput(form.eventStartsAt),
-        eventEndsAt: fromLocalInput(form.eventEndsAt),
+        startsAt: timeOf(form, 'startsAt', saved)!,
+        endsAt: timeOf(form, 'endsAt', saved)!,
+        eventStartsAt: timeOf(form, 'eventStartsAt', saved),
+        eventEndsAt: timeOf(form, 'eventEndsAt', saved),
         ide: form.ide
     };
 }

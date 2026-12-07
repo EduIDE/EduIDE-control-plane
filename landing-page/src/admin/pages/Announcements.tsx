@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { formatEventWindow } from '../../announcements';
 import type { AdminAnnouncement } from '../../apiTypes';
@@ -21,7 +21,7 @@ import type { AdminKey } from '../messages';
 import { ok } from '../query';
 import { Empty, LoadError, PageHead, Panel, Pill } from '../ui';
 
-type Editing = { name?: string; saved?: AdminAnnouncement } | undefined;
+type Editing = { name?: string; saved?: AdminAnnouncement; token: number } | undefined;
 
 const formOf = (a: AdminAnnouncement): FormValues => ({
     message: a.message,
@@ -38,6 +38,16 @@ export const AnnouncementsPage = (): React.JSX.Element => {
     const [version, setVersion] = useState(0);
     const { data, failed } = usePolling(() => ok(api.client.GET('/admin/announcements')), 30_000, [version]);
     const [editing, setEditing] = useState<Editing>();
+    // The token of the editor that is open now: a save that finishes late must not close a newer editor.
+    const openToken = useRef(0);
+    const open = (e: Omit<NonNullable<Editing>, 'token'>): void => {
+        openToken.current += 1;
+        setEditing({ ...e, token: openToken.current });
+    };
+    const close = (): void => {
+        openToken.current += 1;
+        setEditing(undefined);
+    };
     const [deleting, setDeleting] = useState<AdminAnnouncement>();
     const [deleteError, setDeleteError] = useState(false);
     const reload = (): void => setVersion(v => v + 1);
@@ -76,14 +86,16 @@ export const AnnouncementsPage = (): React.JSX.Element => {
                     key={editing.name ?? 'new'}
                     editing={editing}
                     onDone={() => {
-                        setEditing(undefined);
+                        if (openToken.current === editing.token) {
+                            close();
+                        }
                         reload();
                     }}
-                    onCancel={() => setEditing(undefined)}
+                    onCancel={close}
                 />
             ) : (
                 <p>
-                    <button className='a-btn' onClick={() => setEditing({})}>
+                    <button className='a-btn' onClick={() => open({})}>
                         {ta('ann.new')}
                     </button>
                 </p>
@@ -125,7 +137,7 @@ export const AnnouncementsPage = (): React.JSX.Element => {
                                                 )}
                                             </div>
                                             <div className='a-ann-actions'>
-                                                <button className='a-btn' onClick={() => setEditing({ name: a.name, saved: a })}>
+                                                <button className='a-btn' onClick={() => open({ name: a.name, saved: a })}>
                                                     {ta('ann.edit')}
                                                 </button>
                                                 <button
@@ -196,7 +208,7 @@ const AnnouncementForm = ({ editing, onDone, onCancel }: FormProps): React.JSX.E
         setErrors([]);
         setBusy(true);
         try {
-            const body = toBody(form);
+            const body = toBody(form, saved);
             const { error } = name
                 ? await api.client.PUT('/admin/announcements/{name}', { params: { path: { name } }, body: { ...body, showAsNew } })
                 : await api.client.POST('/admin/announcements', { body });

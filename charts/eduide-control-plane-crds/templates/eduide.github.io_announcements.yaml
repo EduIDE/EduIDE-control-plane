@@ -74,9 +74,9 @@ spec:
                 type: boolean
               link:
                 description: Link is an optional URL with the lowercase scheme http
-                  or https, a host, no credentials and no whitespace.
+                  or https, a non-empty authority without credentials, and no whitespace.
                 maxLength: 2048
-                pattern: ^https?://[^\s@/]+(/\S*)?$
+                pattern: ^https?://[^\s@/?#]+([/?#]\S*)?$
                 type: string
               message:
                 description: Message is plain text; newlines are allowed, other control

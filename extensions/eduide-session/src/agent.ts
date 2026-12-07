@@ -44,10 +44,10 @@ export function approveTarget(n: Notice): string | undefined {
 
 // The link the Open link button opens: only an http(s) URL.
 export function linkTarget(n: Notice): string | undefined {
-  return n.kind === "info" && n.link && /^https?:\/\/[^\s@/]+(\/\S*)?$/.test(n.link) ? n.link : undefined;
+  return n.kind === "info" && n.link && [...n.link].length <= 2048 && /^https?:\/\/[^\s@/?#]+([/?#]\S*)?$/.test(n.link) ? n.link : undefined;
 }
 
-// Message plus the event window in the given locale and time zone, e.g. "Msg (Fri, 12 Dec, 18:00-20:00)".
+// Message plus the event window in the given locale and time zone, e.g. "Msg (Fri, 12 Dec, 18:00-20:00 UTC)". The zone is the one of the extension host, so it is named.
 export function noticeText(n: Notice, locale?: string, timeZone?: string): string {
   if (n.kind !== "info" || !n.eventStartsAt || !n.eventEndsAt) {
     return n.message;
@@ -60,6 +60,7 @@ export function noticeText(n: Notice, locale?: string, timeZone?: string): strin
   const make = (l?: string) => ({
     day: new Intl.DateTimeFormat(l, { weekday: "short", day: "numeric", month: "short", timeZone }),
     time: new Intl.DateTimeFormat(l, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }),
+    zone: new Intl.DateTimeFormat(l, { timeZoneName: "short", timeZone }),
   });
   let f;
   try {
@@ -70,7 +71,8 @@ export function noticeText(n: Notice, locale?: string, timeZone?: string): strin
   const full = (d: Date) => `${f.day.format(d)}, ${f.time.format(d)}`;
   const sameDay = f.day.format(a) === f.day.format(b);
   const window = sameDay ? `${full(a)}-${f.time.format(b)}` : `${full(a)} - ${full(b)}`;
-  return `${n.message} (${window})`;
+  const zone = f.zone.formatToParts(b).find((p) => p.type === "timeZoneName")?.value;
+  return `${n.message} (${window}${zone ? ` ${zone}` : ""})`;
 }
 
 const STORE_KEY = "eduide.shownNotices";

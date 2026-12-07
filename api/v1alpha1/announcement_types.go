@@ -18,9 +18,9 @@ type AnnouncementSpec struct {
 	// +kubebuilder:validation:XValidation:rule="self.trim() != ''",message="message must not be blank"
 	// +kubebuilder:validation:XValidation:rule="!self.matches('[\\\\x{202a}-\\\\x{202e}\\\\x{2066}-\\\\x{2069}]')",message="message must not contain bidirectional control characters"
 	Message string `json:"message"`
-	// Link is an optional URL with the lowercase scheme http or https, a host, no credentials and no whitespace.
+	// Link is an optional URL with the lowercase scheme http or https, a non-empty authority without credentials, and no whitespace.
 	// +kubebuilder:validation:MaxLength=2048
-	// +kubebuilder:validation:Pattern=`^https?://[^\s@/]+(/\S*)?$`
+	// +kubebuilder:validation:Pattern=`^https?://[^\s@/?#]+([/?#]\S*)?$`
 	// +optional
 	Link string `json:"link,omitempty"`
 	// +kubebuilder:validation:Format=date-time

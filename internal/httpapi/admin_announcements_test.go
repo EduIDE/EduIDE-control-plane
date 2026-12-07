@@ -111,6 +111,9 @@ func TestAnnouncementValidationErrors(t *testing.T) {
 		{"link scheme", func(m map[string]any) { m["link"] = "ftp://example.org/" }, "link"},
 		{"link javascript", func(m map[string]any) { m["link"] = "javascript:alert(1)" }, "link"},
 		{"link credentials", func(m map[string]any) { m["link"] = "https://user:pw@example.org/" }, "link"},
+		{"link fragment only", func(m map[string]any) { m["link"] = "https://#x" }, "link"},
+		{"link query only", func(m map[string]any) { m["link"] = "https://?q=1" }, "link"},
+		{"link user", func(m map[string]any) { m["link"] = "https://user@example.org" }, "link"},
 		{"link without host", func(m map[string]any) { m["link"] = "https:///x" }, "link"},
 		{"link too long", func(m map[string]any) { m["link"] = "https://example.org/" + strings.Repeat("a", 2040) }, "link"},
 		{"endsAt not after startsAt", func(m map[string]any) { m["endsAt"] = m["startsAt"] }, "endsAt must be after startsAt"},
@@ -347,13 +350,14 @@ func TestPublicAnnouncementsAbsentWhenNone(t *testing.T) {
 func TestAnnouncementUpdateIsNotDoubledByAStatusConflict(t *testing.T) {
 	buf := logBuf(t)
 	e := newAdminEnv(t, nil, announcement("ann-a", "old", 0, 48*time.Hour, 0, 0))
-	updates := 0
+	updates, patches := 0, 0
 	e.srv.w = interceptor.NewClient(e.k.(client.WithWatch), interceptor.Funcs{
 		Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
 			updates++
 			return c.Update(ctx, obj, opts...)
 		},
-		SubResourceUpdate: func(context.Context, client.Client, string, client.Object, ...client.SubResourceUpdateOption) error {
+		SubResourcePatch: func(context.Context, client.Client, string, client.Object, client.Patch, ...client.SubResourcePatchOption) error {
+			patches++
 			return apierrors.NewConflict(schema.GroupResource{}, "ann-a", errors.New("operator wrote"))
 		},
 	})
@@ -361,14 +365,14 @@ func TestAnnouncementUpdateIsNotDoubledByAStatusConflict(t *testing.T) {
 	if rec.Code != 200 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	if updates != 1 {
-		t.Errorf("%d spec updates, want 1", updates)
+	if updates != 1 || patches != 1 {
+		t.Errorf("%d spec updates, %d status patches, want 1 each", updates, patches)
 	}
 	got := getAnn(t, e, "ann-a")
-	if got.Spec.Revision != 2 || got.Status.UpdatedBy == nil || got.Status.UpdatedBy.Name != "root" {
-		t.Errorf("stored: revision %d, updatedBy %+v", got.Spec.Revision, got.Status.UpdatedBy)
+	if got.Spec.Message != "new" || got.Spec.Revision != 2 || got.Status.UpdatedBy != nil {
+		t.Errorf("stored: message %q, revision %d, updatedBy %+v", got.Spec.Message, got.Spec.Revision, got.Status.UpdatedBy)
 	}
-	if out := buf.String(); !strings.Contains(out, "message: changed") || !strings.Contains(out, "revision=2") {
+	if out := buf.String(); !strings.Contains(out, "cannot write the author") || !strings.Contains(out, "message: changed") || !strings.Contains(out, "revision=2") {
 		t.Errorf("audit diff:\n%s", out)
 	}
 }
@@ -389,6 +393,50 @@ func TestAnnouncementUpdateRetryKeepsOneBump(t *testing.T) {
 	rec := e.do("PUT", "/admin/announcements/ann-a", "root", annBody(func(m map[string]any) { m["showAsNew"] = true }))
 	if rec.Code != 200 || getAnn(t, e, "ann-a").Spec.Revision != 2 {
 		t.Fatalf("%d %s, revision %d", rec.Code, rec.Body, getAnn(t, e, "ann-a").Spec.Revision)
+	}
+}
+
+// A concurrent showAsNew between our read and our write is retried on top of the fresh revision, never rolled back.
+func TestAnnouncementUpdateRevisionComesFromTheFreshRead(t *testing.T) {
+	e := newAdminEnv(t, nil, announcement("ann-a", "old", 0, 48*time.Hour, 0, 0))
+	raced := false
+	e.srv.w = interceptor.NewClient(e.k.(client.WithWatch), interceptor.Funcs{
+		Update: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+			if !raced {
+				raced = true
+				var cur v1alpha1.Announcement
+				if err := c.Get(ctx, client.ObjectKeyFromObject(obj), &cur); err != nil {
+					return err
+				}
+				cur.Spec.Revision++
+				if err := c.Update(ctx, &cur); err != nil {
+					return err
+				}
+				return apierrors.NewConflict(schema.GroupResource{}, "ann-a", errors.New("stale"))
+			}
+			return c.Update(ctx, obj, opts...)
+		},
+	})
+	rec := e.do("PUT", "/admin/announcements/ann-a", "root", annBody(func(m map[string]any) { m["showAsNew"] = true }))
+	if rec.Code != 200 || !raced {
+		t.Fatalf("%d %s, raced %v", rec.Code, rec.Body, raced)
+	}
+	if rev := getAnn(t, e, "ann-a").Spec.Revision; rev != 3 {
+		t.Errorf("revision %d, want 3 (concurrent bump 2, plus ours)", rev)
+	}
+}
+
+func TestAnnouncementLinkRule(t *testing.T) {
+	e := newAdminEnv(t, nil)
+	for link, want := range map[string]int{
+		"https://example.org?email=a@b":                    201,
+		"https://example.org/%ZZ":                          201,
+		"https://example.org/" + strings.Repeat("é", 1100): 201,
+		"https://example.org/" + strings.Repeat("é", 2030): 400,
+	} {
+		if rec := e.do("POST", "/admin/announcements", "root", annBody(func(m map[string]any) { m["link"] = link })); rec.Code != want {
+			t.Errorf("%.40s: %d, want %d", link, rec.Code, want)
+		}
 	}
 }
 

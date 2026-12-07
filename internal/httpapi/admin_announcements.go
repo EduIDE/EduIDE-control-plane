@@ -29,7 +29,7 @@ const (
 )
 
 // announcementLink mirrors the CRD pattern: lowercase http or https, a host, no credentials, no whitespace.
-var announcementLink = regexp.MustCompile(`^https?://[^\s@/]+(/\S*)?$`)
+var announcementLink = regexp.MustCompile(`^https?://[^\s@/?#]+([/?#]\S*)?$`)
 
 // announcements lists all Announcements of the namespace, ordered by startsAt, then name.
 func (s *Server) announcements(ctx context.Context, r client.Reader) ([]v1alpha1.Announcement, error) {
@@ -97,7 +97,7 @@ func validateAnnouncement(f announcementFields) *apiError {
 	if strings.ContainsFunc(f.message, func(r rune) bool { return (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) }) {
 		return bad("message must not contain bidirectional control characters")
 	}
-	if f.link != "" && (len(f.link) > 2048 || !announcementLink.MatchString(f.link)) {
+	if f.link != "" && (utf8.RuneCountInString(f.link) > 2048 || !announcementLink.MatchString(f.link)) {
 		return bad("link must be an http or https URL with a host, without credentials, at most 2048 characters")
 	}
 	if !f.endsAt.After(f.startsAt) {
@@ -255,7 +255,7 @@ func (s *Server) UpdateAdminAnnouncement(w http.ResponseWriter, r *http.Request,
 	}
 	admin := user(r).Owner
 	var a v1alpha1.Announcement
-	var first *v1alpha1.AnnouncementSpec // the spec of the first read: a retry must not bump the revision twice
+	var first *v1alpha1.AnnouncementSpec // the spec of the first read, for the audit diff
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		if err := s.w.Get(r.Context(), client.ObjectKey{Namespace: s.cfg.Namespace, Name: name}, &a); err != nil {
 			return err
@@ -263,8 +263,9 @@ func (s *Server) UpdateAdminAnnouncement(w http.ResponseWriter, r *http.Request,
 		if first == nil {
 			first = a.Spec.DeepCopy()
 		}
+		rev := a.Spec.Revision // from the fresh read, so a concurrent showAsNew is never rolled back
 		f.apply(&a.Spec)
-		a.Spec.Revision = first.Revision
+		a.Spec.Revision = rev
 		if in.ShowAsNew != nil && *in.ShowAsNew {
 			a.Spec.Revision++
 		}

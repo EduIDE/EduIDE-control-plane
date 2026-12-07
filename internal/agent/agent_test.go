@@ -296,6 +296,12 @@ func TestNotifyAnnouncementFields(t *testing.T) {
 		`{"kind":"info","message":"m","link":"https://user:pw@example.org/x"}`:                              400,
 		`{"kind":"info","message":"m","link":"https://example.org/a b"}`:                                    400,
 		`{"kind":"info","message":"m","link":"https://"}`:                                                   400,
+		`{"kind":"info","message":"m","link":"https://#x"}`:                                                 400,
+		`{"kind":"info","message":"m","link":"https://?q=1"}`:                                               400,
+		`{"kind":"info","message":"m","link":"https://user@example.org"}`:                                   400,
+		`{"kind":"info","message":"m","link":"https://example.org?email=a@b"}`:                              204,
+		`{"kind":"info","message":"m","link":"https://example.org/%ZZ"}`:                                    204,
+		`{"kind":"info","message":"m","link":"https://example.org/` + strings.Repeat("é", 1100) + `"}`:      204,
 		`{"kind":"info","message":"m","eventStartsAt":"` + soon + `"}`:                                      400,
 		`{"kind":"info","message":"m","eventEndsAt":"` + later + `"}`:                                       400,
 	} {
@@ -396,6 +402,14 @@ func TestNotifyCountsCharacters(t *testing.T) {
 	h := newAgent(t, "1").ControlHandler()
 	if w := do(t, h, "POST", "/v1/notify", `{"kind":"info","message":"`+strings.Repeat("ä", 1024)+`"}`, bearer); w.Code != 204 {
 		t.Errorf("1024 non-ASCII characters: %d", w.Code)
+	}
+}
+
+func TestNotifyMaxEscapedPayload(t *testing.T) {
+	h := newAgent(t, "1").ControlHandler()
+	body := `{"kind":"info","message":"` + strings.Repeat(`\u0026`, 1024) + `","link":"https://example.org/` + strings.Repeat("a", 2048-len("https://example.org/")) + `"}`
+	if w := do(t, h, "POST", "/v1/notify", body, bearer); w.Code != 204 {
+		t.Errorf("1024 escaped characters and a 2048 character link: %d", w.Code)
 	}
 }
 

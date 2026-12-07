@@ -173,4 +173,22 @@ describe('Announcements', () => {
         });
         expect(screen.queryByRole('region')).toBeNull();
     });
+
+    it('drops a retained announcement when its window ends during failing polls', async () => {
+        vi.useFakeTimers();
+        const fetchMock = answer([ann('a.1', { endsAt: iso(90_000) })]);
+        await show();
+        screen.getByRole('region');
+        fetchMock.mockImplementation(async () => new Response('', { status: 503 }));
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(120_000);
+        });
+        expect(screen.queryByRole('region')).toBeNull();
+    });
+
+    it('does not show an announcement that has not started or has ended', async () => {
+        answer([ann('future', { startsAt: iso(HOUR), endsAt: iso(2 * HOUR) }), ann('past', { startsAt: iso(-2 * HOUR), endsAt: iso(-HOUR) })]);
+        await show();
+        expect(screen.queryByRole('region')).toBeNull();
+    });
 });
