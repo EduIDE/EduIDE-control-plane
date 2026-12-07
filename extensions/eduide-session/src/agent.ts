@@ -69,10 +69,16 @@ export function noticeText(n: Notice, locale?: string, timeZone?: string): strin
     f = make(undefined);
   }
   const full = (d: Date) => `${f.day.format(d)}, ${f.time.format(d)}`;
+  const zoneOf = (d: Date) => f.zone.formatToParts(d).find((p) => p.type === "timeZoneName")?.value;
+  const za = zoneOf(a);
+  const zb = zoneOf(b);
+  const tag = (z?: string) => (z ? ` ${z}` : "");
   const sameDay = f.day.format(a) === f.day.format(b);
-  const window = sameDay ? `${full(a)}-${f.time.format(b)}` : `${full(a)} - ${full(b)}`;
-  const zone = f.zone.formatToParts(b).find((p) => p.type === "timeZoneName")?.value;
-  return `${n.message} (${window}${zone ? ` ${zone}` : ""})`;
+  const end = sameDay ? f.time.format(b) : full(b);
+  const sep = sameDay ? "-" : " - ";
+  // A window across a DST change names the zone of each end, e.g. "02:30 CEST-02:30 CET".
+  const window = za === zb ? `${full(a)}${sep}${end}${tag(zb)}` : `${full(a)}${tag(za)}${sep}${end}${tag(zb)}`;
+  return `${n.message} (${window})`;
 }
 
 const STORE_KEY = "eduide.shownNotices";

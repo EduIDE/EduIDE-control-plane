@@ -295,6 +295,7 @@ func TestNotifyAnnouncementFields(t *testing.T) {
 		`{"kind":"info","message":"m","link":"HTTPS://example.org/x"}`:                                      400,
 		`{"kind":"info","message":"m","link":"https://user:pw@example.org/x"}`:                              400,
 		`{"kind":"info","message":"m","link":"https://example.org/a b"}`:                                    400,
+		`{"kind":"info","message":"m","link":"https://example.org/a\u00a0b"}`:                               400,
 		`{"kind":"info","message":"m","link":"https://"}`:                                                   400,
 		`{"kind":"info","message":"m","link":"https://#x"}`:                                                 400,
 		`{"kind":"info","message":"m","link":"https://?q=1"}`:                                               400,

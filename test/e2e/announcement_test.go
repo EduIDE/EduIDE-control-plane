@@ -118,7 +118,9 @@ func TestAnnouncementLifecycle(t *testing.T) {
 		}
 		return noticeCount(ds)
 	}
-	eventually(t, 2*time.Minute, "info notice in the session", func() bool { return notices() >= 1 })
+	// before is a successful count, so a failed read later cannot pass for "no new notice yet".
+	before := -1
+	eventually(t, 2*time.Minute, "info notice in the session", func() bool { before = notices(); return before >= 1 })
 	adminGet := func() adminAnn {
 		_, raw := a.do(http.MethodGet, "/admin/announcements", nil)
 		var list []adminAnn
@@ -131,7 +133,6 @@ func TestAnnouncementLifecycle(t *testing.T) {
 		return adminAnn{}
 	}
 	eventually(t, time.Minute, "sentTo >= 1", func() bool { return adminGet().SentTo >= 1 })
-	before := notices()
 
 	// Show as new: revision 2, a second notice.
 	body["showAsNew"] = true

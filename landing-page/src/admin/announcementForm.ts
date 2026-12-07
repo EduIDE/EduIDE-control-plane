@@ -46,8 +46,17 @@ export function eventChanged(form: FormValues, saved: Pick<PublicAnnouncement, '
     );
 }
 
-/** Mirrors the service rules, so most mistakes show before the request. The service stays the authority. */
-export function validate(form: FormValues): AdminKey[] {
+type TimeField = 'startsAt' | 'endsAt' | 'eventStartsAt' | 'eventEndsAt';
+
+/** A field the admin did not change keeps its saved ISO timestamp (with seconds); an edited one is converted from the input. */
+const timeOf = (form: FormValues, field: TimeField, saved?: Partial<Record<TimeField, string>>): string | undefined => {
+    const original = saved?.[field];
+    return original && form[field] === toLocalInput(original) ? original : fromLocalInput(form[field]);
+};
+
+/** Mirrors the service rules, so most mistakes show before the request. The service stays the authority.
+ * It checks the times `toBody` sends, so a saved time keeps its seconds here too. */
+export function validate(form: FormValues, saved?: Partial<Record<TimeField, string>>): AdminKey[] {
     const errors: AdminKey[] = [];
     const length = [...form.message].length;
     if (form.message.trim() === '') {
@@ -68,8 +77,8 @@ export function validate(form: FormValues): AdminKey[] {
     if (link !== '' && ([...link].length > MAX_LINK || !LINK.test(link))) {
         errors.push('ann.err.link');
     }
-    const starts = fromLocalInput(form.startsAt);
-    const ends = fromLocalInput(form.endsAt);
+    const starts = timeOf(form, 'startsAt', saved);
+    const ends = timeOf(form, 'endsAt', saved);
     if (!starts || !ends) {
         errors.push('ann.err.windowRequired');
     } else if (Date.parse(ends) <= Date.parse(starts)) {
@@ -77,8 +86,8 @@ export function validate(form: FormValues): AdminKey[] {
     } else if (Date.parse(ends) - Date.parse(starts) > MAX_DISPLAY_MS) {
         errors.push('ann.err.windowLong');
     }
-    const evStart = fromLocalInput(form.eventStartsAt);
-    const evEnd = fromLocalInput(form.eventEndsAt);
+    const evStart = timeOf(form, 'eventStartsAt', saved);
+    const evEnd = timeOf(form, 'eventEndsAt', saved);
     if ((form.eventStartsAt || form.eventEndsAt) && (!evStart || !evEnd)) {
         errors.push('ann.err.eventBoth');
     } else if (evStart && evEnd) {
@@ -90,14 +99,6 @@ export function validate(form: FormValues): AdminKey[] {
     }
     return errors;
 }
-
-type TimeField = 'startsAt' | 'endsAt' | 'eventStartsAt' | 'eventEndsAt';
-
-/** A field the admin did not change keeps its saved ISO timestamp (with seconds); an edited one is converted from the input. */
-const timeOf = (form: FormValues, field: TimeField, saved?: Partial<Record<TimeField, string>>): string | undefined => {
-    const original = saved?.[field];
-    return original && form[field] === toLocalInput(original) ? original : fromLocalInput(form[field]);
-};
 
 /** The request body. Optional parts are left out when empty. `saved` is the announcement being edited. */
 export function toBody(form: FormValues, saved?: Partial<Record<TimeField, string>>): {

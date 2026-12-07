@@ -200,7 +200,7 @@ const AnnouncementForm = ({ editing, onDone, onCancel }: FormProps): React.JSX.E
 
     const submit = async (e: React.SyntheticEvent): Promise<void> => {
         e.preventDefault();
-        const invalid = validate(form);
+        const invalid = validate(form, saved);
         if (invalid.length > 0) {
             setErrors(invalid.map(k => ta(k)));
             return;

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Api } from '../api';
 import type { AdminAnnouncement } from '../apiTypes';
 import { I18nProvider } from '../I18nProvider';
-import { validate } from './announcementForm';
+import { toLocalInput, validate } from './announcementForm';
 import { AdminContext, type AdminContextValue } from './context';
 import { adminText } from './messages';
 import { AnnouncementsPage } from './pages/Announcements';
@@ -219,6 +219,24 @@ describe('validate', () => {
         ['event inside', { eventStartsAt: '2026-12-10T12:00', eventEndsAt: '2026-12-10T13:00' }, []]
     ])('%s', (_name, over, expected) => {
         expect(validate({ ...base, ...over })).toEqual(expected);
+    });
+
+    it('checks the saved seconds that the request keeps', () => {
+        const saved = {
+            startsAt: '2026-12-10T08:00:00Z',
+            endsAt: '2026-12-11T08:00:00Z',
+            eventStartsAt: '2026-12-10T09:00:20Z',
+            eventEndsAt: '2026-12-10T10:00:00Z'
+        };
+        const form = {
+            ...base,
+            startsAt: toLocalInput(saved.startsAt),
+            eventStartsAt: toLocalInput(saved.eventStartsAt),
+            eventEndsAt: toLocalInput(saved.eventEndsAt)
+        };
+        // the display end moved onto the minute of the event start, which keeps its 20 seconds
+        expect(validate({ ...form, endsAt: toLocalInput(saved.eventStartsAt) }, saved)).toEqual(['ann.err.eventInWindow']);
+        expect(validate({ ...form, endsAt: toLocalInput(saved.endsAt) }, saved)).toEqual([]);
     });
 });
 

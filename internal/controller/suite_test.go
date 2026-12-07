@@ -121,7 +121,8 @@ type fakeAgent struct {
 	notices []agentapi.Notice
 	// noticeAuth is the Authorization header of each notice, so tests can tell the sessions apart.
 	noticeAuth []string
-	tokens     []string
+	// claimAuth is the Authorization header of each claim, in the order of claims.
+	claimAuth []string
 	// notifyFail makes /v1/notify answer 503; notifyTries counts every call.
 	notifyFail  bool
 	notifyTries int
@@ -145,7 +146,6 @@ func (a *fakeAgent) set(f func(*fakeAgent)) {
 func (a *fakeAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.tokens = append(a.tokens, r.Header.Get("Authorization"))
 	switch r.URL.Path {
 	case "/v1/claim":
 		var c agentapi.ClaimRequest
@@ -156,6 +156,7 @@ func (a *fakeAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.claims = append(a.claims, c)
+		a.claimAuth = append(a.claimAuth, r.Header.Get("Authorization"))
 	case "/v1/status":
 		if a.down {
 			w.WriteHeader(http.StatusServiceUnavailable)

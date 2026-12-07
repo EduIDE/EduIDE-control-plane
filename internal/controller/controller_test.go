@@ -3,7 +3,6 @@ package controller
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -189,9 +188,11 @@ func TestColdStartCreatesInstance(t *testing.T) {
 	}
 	agent.mu.Lock()
 	defer agent.mu.Unlock()
-	// Other tests share the fake agent, so look for this session's call instead of the first one.
-	if !slices.Contains(agent.tokens, "Bearer "+token) {
-		t.Error("agent called without the instance token")
+	// Other tests share the fake agent, so check the claim of this session.
+	for i, cl := range agent.claims {
+		if cl.Session == "s-cold" && agent.claimAuth[i] != "Bearer "+token {
+			t.Errorf("claim without the instance token: %q", agent.claimAuth[i])
+		}
 	}
 }
 

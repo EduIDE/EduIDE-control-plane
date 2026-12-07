@@ -275,6 +275,9 @@ func TestPublicStatusNoStampede(t *testing.T) {
 
 func TestPublicStatusRateLimitPerIP(t *testing.T) {
 	e := newAdminEnv(t, nil)
+	// a frozen clock, so the limiter refills nothing while the loop runs on a slow CI runner
+	t0 := time.Now()
+	e.srv.now = func() time.Time { return t0 }
 	for i := 0; i < publicPerMinute; i++ {
 		if rec := rawDoHdr(e, "10.0.0.1:1", "198.51.100.7"); rec.Code != 200 {
 			t.Fatalf("request %d: %d", i, rec.Code)

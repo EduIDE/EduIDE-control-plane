@@ -19,6 +19,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/EduIDE/EduIDE-control-plane/internal/agentapi"
@@ -246,7 +247,8 @@ func validAnnouncementFields(n agentapi.Notice) bool {
 	}
 	if n.Link != nil {
 		// Same rule as the CRD pattern and the service.
-		return utf8.RuneCountInString(*n.Link) <= 2048 && announcementLink.MatchString(*n.Link)
+		// \s in Go is ASCII only, so Unicode spaces such as NBSP are checked apart, as the extension does.
+		return utf8.RuneCountInString(*n.Link) <= 2048 && announcementLink.MatchString(*n.Link) && !strings.ContainsFunc(*n.Link, unicode.IsSpace)
 	}
 	return true
 }

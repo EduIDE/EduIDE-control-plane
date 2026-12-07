@@ -107,6 +107,7 @@ func TestAnnouncementValidationErrors(t *testing.T) {
 		{"bidi isolate", func(m map[string]any) { m["message"] = "a\u2069b" }, "bidirectional"},
 		{"link uppercase scheme", func(m map[string]any) { m["link"] = "HTTPS://example.org/" }, "link"},
 		{"link whitespace", func(m map[string]any) { m["link"] = "https://example.org/a b" }, "link"},
+		{"link unicode space", func(m map[string]any) { m["link"] = "https://example.org/a\u00a0b" }, "link"},
 		{"tab", func(m map[string]any) { m["message"] = "a\tb" }, "control characters"},
 		{"link scheme", func(m map[string]any) { m["link"] = "ftp://example.org/" }, "link"},
 		{"link javascript", func(m map[string]any) { m["link"] = "javascript:alert(1)" }, "link"},

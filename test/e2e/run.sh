@@ -74,7 +74,7 @@ kubectl -n "$NS" create secret generic e2e-gateway-client --from-literal=client-
 kubectl -n "$NS" create secret tls fake-git-tls --cert=.e2e/certs-git/tls.crt --key=.e2e/certs-git/tls.key --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 kubectl -n "$NS" create configmap fake-git-ca --from-file=ca.crt=.e2e/certs-git/ca.crt --dry-run=client -o yaml | kubectl apply -f - >/dev/null
 kubectl -n "$NS" create secret generic e2e-git-oauth --from-literal=client-secret=e2e-secret --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-kubectl -n "$NS" create configmap keycloak-realm --from-file=realm.json=test/e2e/realm.json --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+realm=$(kubectl -n "$NS" create configmap keycloak-realm --from-file=realm.json=test/e2e/realm.json --dry-run=client -o yaml | kubectl apply -f -)
 
 log "Envoy Gateway $EG_VERSION (also installs the Gateway API CRDs)"
 # An interrupted earlier run leaves the release in a pending state that blocks upgrades.
@@ -105,6 +105,10 @@ log "Gateway, Keycloak, smoke route, fake Git provider"
 kubectl apply -f test/e2e/manifests/gateway.yaml >/dev/null
 kubectl apply -f test/e2e/manifests/keycloak.yaml >/dev/null
 kubectl apply -f test/e2e/manifests/fake-git.yaml >/dev/null
+# Keycloak imports the realm only at startup, so a reused cluster restarts it when realm.json changed.
+if [[ $realm == *configured* ]]; then
+  kubectl -n "$NS" rollout restart deploy/keycloak >/dev/null
+fi
 kubectl -n "$NS" wait --for=condition=Programmed gateway/eduide --timeout=180s
 kubectl -n "$NS" rollout status deploy/keycloak --timeout=300s
 kubectl -n "$NS" rollout status deploy/fake-git --timeout=120s

@@ -318,6 +318,8 @@ test("noticeText appends the event window in the given locale and zone", () => {
   const nextDay = { ...sameDay, eventEndsAt: "2026-12-12T02:00:00Z" };
   assert.equal(text(nextDay, "en-GB", "UTC"), "Maintenance (Fri 11 Dec 18:00 - Sat 12 Dec 02:00 UTC)");
   assert.equal(text(nextDay, "en-GB", "Europe/Berlin"), "Maintenance (Fri 11 Dec 19:00 - Sat 12 Dec 03:00 CET)");
+  const acrossDst = { ...base, eventStartsAt: "2026-10-25T00:30:00Z", eventEndsAt: "2026-10-25T02:30:00Z" };
+  assert.equal(text(acrossDst, "en-GB", "Europe/Berlin"), "Maintenance (Sun 25 Oct 02:30 CEST-03:30 CET)");
   assert.equal(text({ ...base, eventStartsAt: sameDay.eventStartsAt }, "en-GB", "UTC"), "Maintenance");
   assert.equal(text({ ...base, eventStartsAt: "x", eventEndsAt: "y" }, "en-GB", "UTC"), "Maintenance");
   assert.equal(noticeText(sameDay, "not a locale!!", "UTC").startsWith("Maintenance ("), true);

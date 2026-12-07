@@ -75,7 +75,7 @@ func (s *Server) allowIP(ip string) bool {
 		l = rate.NewLimiter(rate.Limit(float64(publicPerMinute)/60), publicPerMinute)
 		s.ipLimiters[ip] = l
 	}
-	return l.Allow()
+	return l.AllowN(s.now(), 1)
 }
 
 func worse(a, b ServiceLevel) ServiceLevel {

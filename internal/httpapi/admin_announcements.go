@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -97,7 +98,7 @@ func validateAnnouncement(f announcementFields) *apiError {
 	if strings.ContainsFunc(f.message, func(r rune) bool { return (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) }) {
 		return bad("message must not contain bidirectional control characters")
 	}
-	if f.link != "" && (utf8.RuneCountInString(f.link) > 2048 || !announcementLink.MatchString(f.link)) {
+	if f.link != "" && (utf8.RuneCountInString(f.link) > 2048 || !announcementLink.MatchString(f.link) || strings.ContainsFunc(f.link, unicode.IsSpace)) {
 		return bad("link must be an http or https URL with a host, without credentials, at most 2048 characters")
 	}
 	if !f.endsAt.After(f.startsAt) {
