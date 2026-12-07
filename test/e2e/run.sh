@@ -9,6 +9,7 @@
 #   E2E_INFRA_ONLY=1 stop after the infrastructure and run only the infrastructure smoke test
 #   E2E_SKIP_IMAGES=1 do not build and load images
 #   E2E_SKIP_BROWSER=1 skip the Playwright test
+#   E2E_BROWSER_SPECS Playwright spec files of the main phase (default smoke, artemis-launch, announcements)
 #   E2E_RUN          go test -run expression. Tests named TestGit* run in their own phase, with the Git providers on.
 #   EG_VERSION       Envoy Gateway version (default v1.8.3, the version of the test cluster)
 set -euo pipefail
@@ -198,7 +199,7 @@ if [[ "${E2E_SKIP_BROWSER:-}" != 1 && -n "$RUN" ]]; then
   grep=()
   [[ "${E2E_INFRA_ONLY:-}" == 1 ]] && grep=(--grep infra)
   # git-accounts.spec.ts needs the providers and runs in the Git phase.
-  (cd test/e2e/browser && npm ci --silent && npx playwright install chromium && npx playwright test smoke.spec.ts artemis-launch.spec.ts ${grep[@]+"${grep[@]}"})
+  (cd test/e2e/browser && npm ci --silent && npx playwright install chromium && npx playwright test ${E2E_BROWSER_SPECS:-smoke.spec.ts artemis-launch.spec.ts announcements.spec.ts} ${grep[@]+"${grep[@]}"})
 fi
 
 [[ "$RUN_GIT" == 1 ]] && run_git_phase
