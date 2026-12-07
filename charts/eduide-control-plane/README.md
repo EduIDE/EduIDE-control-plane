@@ -6,7 +6,7 @@ The Gateway, the Envoy Gateway installation, the OIDC provider and the client se
 
 ```sh
 helm install eduide oci://ghcr.io/eduide/eduide-control-plane/charts/eduide-control-plane \
-  --version 3.1.1 -n eduide -f my-values.yaml
+  --version 3.2.0 -n eduide -f my-values.yaml
 ```
 
 ## What it renders
