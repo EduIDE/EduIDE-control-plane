@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import html from '../index.html?raw';
 import manifestRaw from '../public/manifest.webmanifest?raw';
+import faviconSvg from '../public/favicon.svg?raw';
 
 const publicFiles = Object.keys(import.meta.glob('../public/*.png')).map(f => f.replace('../public', ''));
 const manifest = JSON.parse(manifestRaw) as {
@@ -32,5 +33,12 @@ describe('web app manifest', () => {
         expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest"');
         expect(html).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png"');
         expect(publicFiles.includes('/apple-touch-icon.png')).toBe(true);
+    });
+
+    it('links a square favicon, so the browser does not squash the logo', () => {
+        expect(html).toContain('<link rel="icon" href="/favicon.ico" sizes="any" />');
+        expect(html).toContain('<link rel="icon" href="/favicon.svg" type="image/svg+xml" />');
+        const [, , w, h] = faviconSvg.match(/viewBox="([^"]+)"/)![1].split(' ').map(Number);
+        expect(w).toBe(h);
     });
 });
