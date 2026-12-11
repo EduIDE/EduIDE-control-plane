@@ -1,5 +1,5 @@
 # One Dockerfile for the Go binaries (operator, service, authz, agent, git-proxy): docker build --build-arg CMD=operator -f build/Dockerfile .
-FROM --platform=$BUILDPLATFORM golang:1.27.4 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5 AS build
 ARG TARGETOS TARGETARCH CMD VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./

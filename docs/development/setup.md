@@ -4,7 +4,7 @@
 
 | Tool | Version | Use |
 |---|---|---|
-| Go | 1.27.4 | All binaries, tools run through `go tool` (controller-gen, oapi-codegen, setup-envtest) |
+| Go | 1.27.5 | All binaries, tools run through `go tool` (controller-gen, oapi-codegen, setup-envtest) |
 | Node.js and npm | current LTS | TypeScript client, extension `eduide-session`, landing page |
 | Docker | any | Images, kind |
 | kind, kubectl, helm | current | Local cluster, charts, e2e |
