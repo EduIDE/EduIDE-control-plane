@@ -69,8 +69,12 @@ export function validate(form: FormValues, saved?: Partial<Record<TimeField, str
     if (/[\u0000-\u0009\u000B-\u001F\u007F]/.test(form.message)) {
         errors.push('ann.err.messageControl');
     }
-    if (/[\u202A-\u202E\u2066-\u2069]/.test(form.message)) {
+    if (/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/.test(form.message)) {
         errors.push('ann.err.messageBidi');
+    }
+    // IDEs render notices as Markdown: a link text could name another site than its target.
+    if (form.message.includes('](')) {
+        errors.push('ann.err.messageMarkdown');
     }
     // Same rule as the CRD pattern and the service: lowercase http or https, a host, no credentials, no whitespace.
     const link = form.link.trim();

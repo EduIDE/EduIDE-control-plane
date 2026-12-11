@@ -79,8 +79,9 @@ spec:
                 pattern: ^https?://[^\s@/?#]+([/?#]\S*)?$
                 type: string
               message:
-                description: Message is plain text; newlines are allowed, other control
-                  characters are not.
+                description: |-
+                  Message is plain text; newlines are allowed, other control characters are not. IDEs render notices as
+                  Markdown, so the link syntax "](" is refused: a link text could name another site than its target.
                 maxLength: 1024
                 minLength: 1
                 type: string
@@ -91,7 +92,9 @@ spec:
                 - message: message must not be blank
                   rule: self.trim() != ''
                 - message: message must not contain bidirectional control characters
-                  rule: '!self.matches(''[\\x{202a}-\\x{202e}\\x{2066}-\\x{2069}]'')'
+                  rule: '!self.matches(''[\\x{061c}\\x{200e}\\x{200f}\\x{202a}-\\x{202e}\\x{2066}-\\x{2069}]'')'
+                - message: message must not contain a Markdown link
+                  rule: '!self.contains('']('')'
               revision:
                 default: 1
                 description: |-

@@ -206,6 +206,8 @@ describe('validate', () => {
         ['newline is fine', { message: 'a\nb' }, []],
         ['bidi override', { message: 'a\u202Eb' }, ['ann.err.messageBidi']],
         ['bidi isolate', { message: 'a\u2067b' }, ['ann.err.messageBidi']],
+        ['right-to-left mark', { message: 'a\u200Fb' }, ['ann.err.messageBidi']],
+        ['markdown link', { message: '[https://a.example](https://b.example)' }, ['ann.err.messageMarkdown']],
         ['whitespace only message', { message: ' \n ' }, ['ann.err.messageEmpty']],
         ['uppercase scheme', { link: 'HTTPS://example.org/x' }, ['ann.err.link']],
         ['whitespace in link', { link: 'https://example.org/a b' }, ['ann.err.link']],

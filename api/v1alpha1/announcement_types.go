@@ -11,12 +11,14 @@ import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 // +kubebuilder:validation:XValidation:rule="!has(self.eventStartsAt) || self.eventEndsAt > self.eventStartsAt",message="eventEndsAt must be after eventStartsAt"
 // +kubebuilder:validation:XValidation:rule="!has(self.eventStartsAt) || self.eventStartsAt <= self.endsAt",message="eventStartsAt must not be after endsAt"
 type AnnouncementSpec struct {
-	// Message is plain text; newlines are allowed, other control characters are not.
+	// Message is plain text; newlines are allowed, other control characters are not. IDEs render notices as
+	// Markdown, so the link syntax "](" is refused: a link text could name another site than its target.
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=1024
 	// +kubebuilder:validation:XValidation:rule="!self.matches('[\\\\x00-\\\\x09\\\\x0b-\\\\x1f\\\\x7f]')",message="message must not contain control characters other than newline"
 	// +kubebuilder:validation:XValidation:rule="self.trim() != ''",message="message must not be blank"
-	// +kubebuilder:validation:XValidation:rule="!self.matches('[\\\\x{202a}-\\\\x{202e}\\\\x{2066}-\\\\x{2069}]')",message="message must not contain bidirectional control characters"
+	// +kubebuilder:validation:XValidation:rule="!self.matches('[\\\\x{061c}\\\\x{200e}\\\\x{200f}\\\\x{202a}-\\\\x{202e}\\\\x{2066}-\\\\x{2069}]')",message="message must not contain bidirectional control characters"
+	// +kubebuilder:validation:XValidation:rule="!self.contains('](')",message="message must not contain a Markdown link"
 	Message string `json:"message"`
 	// Link is an optional URL with the lowercase scheme http or https, a non-empty authority without credentials, and no whitespace.
 	// +kubebuilder:validation:MaxLength=2048

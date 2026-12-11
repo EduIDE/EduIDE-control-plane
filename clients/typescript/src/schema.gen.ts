@@ -1235,7 +1235,7 @@ export interface components {
             eventEndsAt?: string;
         };
         AnnouncementInput: {
-            /** @description Plain text; newlines allowed, no other control characters. */
+            /** @description Plain text; newlines allowed, no other control characters, no bidirectional marks, no Markdown link syntax `](`. */
             message: string;
             /** @description http(s) URL without credentials. */
             link?: string;

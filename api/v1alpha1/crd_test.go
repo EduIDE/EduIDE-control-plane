@@ -205,6 +205,9 @@ func TestAnnouncementValidation(t *testing.T) {
 		{"blank message", func(s *v1.AnnouncementSpec) { s.Message = " \n\t " }, "must not be blank"},
 		{"bidi override", func(s *v1.AnnouncementSpec) { s.Message = "a\u202eb" }, "bidirectional"},
 		{"bidi isolate", func(s *v1.AnnouncementSpec) { s.Message = "a\u2067b" }, "bidirectional"},
+		{"right-to-left mark", func(s *v1.AnnouncementSpec) { s.Message = "a\u200fb" }, "bidirectional"},
+		{"arabic letter mark", func(s *v1.AnnouncementSpec) { s.Message = "a\u061cb" }, "bidirectional"},
+		{"markdown link", func(s *v1.AnnouncementSpec) { s.Message = "[https://a.example](https://b.example)" }, "Markdown"},
 		{"link without host", func(s *v1.AnnouncementSpec) { s.Link = "https:///path" }, "should match"},
 		{"revision zero", func(s *v1.AnnouncementSpec) { s.Revision = 0 }, "should be greater than or equal to 1"},
 	} {

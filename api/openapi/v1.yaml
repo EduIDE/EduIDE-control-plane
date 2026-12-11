@@ -1381,7 +1381,7 @@ components:
       type: object
       required: [message, startsAt, endsAt]
       properties:
-        message: {type: string, minLength: 1, maxLength: 1024, description: "Plain text; newlines allowed, no other control characters."}
+        message: {type: string, minLength: 1, maxLength: 1024, description: "Plain text; newlines allowed, no other control characters, no bidirectional marks, no Markdown link syntax `](`."}
         link: {type: string, maxLength: 2048, description: "http(s) URL without credentials."}
         startsAt: {type: string, format: date-time}
         endsAt: {type: string, format: date-time, description: "After startsAt, at most 30 days later."}

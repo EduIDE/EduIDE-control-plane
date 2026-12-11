@@ -95,8 +95,14 @@ func validateAnnouncement(f announcementFields) *apiError {
 	if strings.TrimSpace(f.message) == "" {
 		return bad("message must not be blank")
 	}
-	if strings.ContainsFunc(f.message, func(r rune) bool { return (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) }) {
+	if strings.ContainsFunc(f.message, func(r rune) bool {
+		return r == 0x061c || r == 0x200e || r == 0x200f || (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)
+	}) {
 		return bad("message must not contain bidirectional control characters")
+	}
+	// IDEs render notices as Markdown: a link text could name another site than its target.
+	if strings.Contains(f.message, "](") {
+		return bad("message must not contain a Markdown link, use the link field")
 	}
 	if f.link != "" && (utf8.RuneCountInString(f.link) > 2048 || !announcementLink.MatchString(f.link) || strings.ContainsFunc(f.link, unicode.IsSpace)) {
 		return bad("link must be an http or https URL with a host, without credentials, at most 2048 characters")
@@ -219,9 +225,10 @@ func (s *Server) CreateAdminAnnouncement(w http.ResponseWriter, r *http.Request)
 		writeProblem(w, internalError(err))
 		return
 	}
-	// shortcut: concurrent creates can exceed the cap of 20 slightly, acceptable for a handful of admins
+	// Concurrent creates pass this check together; the ResourceQuota of the chart is the hard limit.
+	limit := problem(CodeAnnouncementLimit, fmt.Sprintf("at most %d announcements can exist, delete one first", maxAnnouncements))
 	if len(existing) >= maxAnnouncements {
-		writeProblem(w, problem(CodeAnnouncementLimit, fmt.Sprintf("at most %d announcements can exist, delete one first", maxAnnouncements)))
+		writeProblem(w, limit)
 		return
 	}
 	admin := user(r).Owner
@@ -229,6 +236,10 @@ func (s *Server) CreateAdminAnnouncement(w http.ResponseWriter, r *http.Request)
 	f.apply(&a.Spec)
 	a.Spec.Revision = 1
 	if err := s.w.Create(ctx, a); err != nil {
+		if apierrors.IsForbidden(err) && strings.Contains(err.Error(), "exceeded quota") {
+			writeProblem(w, limit)
+			return
+		}
 		writeProblem(w, internalError(err))
 		return
 	}

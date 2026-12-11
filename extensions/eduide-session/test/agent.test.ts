@@ -325,6 +325,13 @@ test("noticeText appends the event window in the given locale and zone", () => {
   assert.equal(noticeText(sameDay, "not a locale!!", "UTC").startsWith("Maintenance ("), true);
 });
 
+test("noticeText escapes Markdown, so the IDE shows the announcement literally", () => {
+  const n: Notice = { kind: "info", message: "Sign in: [https://a.example](https://b.example) **now** `x` <b> a_b \\ ~~" };
+  assert.equal(noticeText(n, "en-GB", "UTC"), "Sign in: \\[https://a.example\\](https://b.example) \\*\\*now\\*\\* \\`x\\` \\<b\\> a\\_b \\\\ \\~\\~");
+  const ev = { ...n, message: "[a](https://b.example)", eventStartsAt: "2026-12-11T18:00:00Z", eventEndsAt: "2026-12-11T20:00:00Z" };
+  assert.equal(noticeText(ev, "en-GB", "UTC").startsWith("\\[a\\](https://b.example) ("), true);
+});
+
 test("linkTarget accepts only http(s) links on info notices", () => {
   const n = (link?: string): Notice => ({ kind: "info", message: "m", link });
   assert.equal(linkTarget(n("https://eduide.test/status")), "https://eduide.test/status");

@@ -27,6 +27,7 @@ helm install eduide oci://ghcr.io/eduide/eduide-control-plane/charts/eduide-cont
 | Pool scaler (optional) | Deployment, config, RBAC for `idepools` and `idepools/scale`, and `create` on `events.k8s.io` events (decision events on the pool) |
 | PodMonitor, PrometheusRule, dashboard (optional) | Based on `docs/contracts/metrics.md` |
 
+The chart creates a `ResourceQuota` `<fullname>-announcements` that limits the namespace to 20 `Announcement` objects (ADR 0025).
 The service Role also gets `get`, `list`, `watch`, `create`, `update`, `delete` on `announcements` and `patch` on `announcements/status` (ADR 0025); the service needs the `Announcement` CRD, so upgrade the CRD chart first.
 
 Admin API (U16, optional): `config.oidc.admin` (`rolePath`, `role`) turns it on, `config.admin` sets `prometheusURL`, `links` and `rateLimitPerMinute`.

@@ -47,15 +47,19 @@ export function linkTarget(n: Notice): string | undefined {
   return n.kind === "info" && n.link && [...n.link].length <= 2048 && /^https?:\/\/[^\s@/?#]+([/?#]\S*)?$/.test(n.link) ? n.link : undefined;
 }
 
+// Theia renders notification text as inline Markdown. Announcements are plain text (ADR 0025), so the characters
+// that start Markdown are escaped: a link text must never name another site than its target.
+export const plainText = (s: string): string => s.replace(/[\\`*_[\]<>~]/g, "\\$&");
+
 // Message plus the event window in the given locale and time zone, e.g. "Msg (Fri, 12 Dec, 18:00-20:00 UTC)". The zone is the one of the extension host, so it is named.
 export function noticeText(n: Notice, locale?: string, timeZone?: string): string {
   if (n.kind !== "info" || !n.eventStartsAt || !n.eventEndsAt) {
-    return n.message;
+    return plainText(n.message);
   }
   const a = new Date(n.eventStartsAt);
   const b = new Date(n.eventEndsAt);
   if (isNaN(a.getTime()) || isNaN(b.getTime())) {
-    return n.message;
+    return plainText(n.message);
   }
   const make = (l?: string) => ({
     day: new Intl.DateTimeFormat(l, { weekday: "short", day: "numeric", month: "short", timeZone }),
@@ -78,7 +82,7 @@ export function noticeText(n: Notice, locale?: string, timeZone?: string): strin
   const sep = sameDay ? "-" : " - ";
   // A window across a DST change names the zone of each end, e.g. "02:30 CEST-02:30 CET".
   const window = za === zb ? `${full(a)}${sep}${end}${tag(zb)}` : `${full(a)}${tag(za)}${sep}${end}${tag(zb)}`;
-  return `${n.message} (${window})`;
+  return `${plainText(n.message)} (${window})`;
 }
 
 const STORE_KEY = "eduide.shownNotices";

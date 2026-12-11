@@ -105,6 +105,9 @@ func TestAnnouncementValidationErrors(t *testing.T) {
 		{"blank message", func(m map[string]any) { m["message"] = " \n  " }, "blank"},
 		{"bidi override", func(m map[string]any) { m["message"] = "a\u202eb" }, "bidirectional"},
 		{"bidi isolate", func(m map[string]any) { m["message"] = "a\u2069b" }, "bidirectional"},
+		{"left-to-right mark", func(m map[string]any) { m["message"] = "a\u200eb" }, "bidirectional"},
+		{"arabic letter mark", func(m map[string]any) { m["message"] = "a\u061cb" }, "bidirectional"},
+		{"markdown link", func(m map[string]any) { m["message"] = "[https://a.example](https://b.example)" }, "Markdown"},
 		{"link uppercase scheme", func(m map[string]any) { m["link"] = "HTTPS://example.org/" }, "link"},
 		{"link whitespace", func(m map[string]any) { m["link"] = "https://example.org/a b" }, "link"},
 		{"link unicode space", func(m map[string]any) { m["link"] = "https://example.org/a\u00a0b" }, "link"},
@@ -344,6 +347,20 @@ func TestPublicAnnouncementsAbsentWhenNone(t *testing.T) {
 	_, rec := publicGet(t, e)
 	if strings.Contains(rec.Body.String(), "announcements") {
 		t.Fatalf("must be absent, not empty: %s", rec.Body)
+	}
+}
+
+// Parallel creates pass the count check together; the ResourceQuota of the chart refuses the surplus.
+func TestAnnouncementCreateRefusedByTheQuota(t *testing.T) {
+	e := newAdminEnv(t, nil)
+	e.srv.w = interceptor.NewClient(e.k.(client.WithWatch), interceptor.Funcs{
+		Create: func(context.Context, client.WithWatch, client.Object, ...client.CreateOption) error {
+			return apierrors.NewForbidden(schema.GroupResource{Resource: "announcements"}, "", errors.New("exceeded quota: eduide-announcements"))
+		},
+	})
+	rec := e.do("POST", "/admin/announcements", "root", annBody(nil))
+	if rec.Code != 409 || !strings.Contains(rec.Body.String(), `"announcement-limit-reached"`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 }
 

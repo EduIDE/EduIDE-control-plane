@@ -192,6 +192,8 @@ for v in "$cp"/ci/*-values.yaml; do
   ! grep -q 'git-proxy\|8083' <<<"$nogit" || fail "chart renders git-proxy or the internal port without providers ($v)"
   ok "git proxy ($v)"
 
+  [ "$(echo "$out" | yq 'select(.kind == "ResourceQuota") | .spec.hard."count/announcements.eduide.github.io"')" = "20" ] || fail "no quota of 20 announcements ($v)"
+
   # The control plane stays below 150 MiB of memory requests (pool scaler and git-proxy excluded, they are optional).
   total=$(echo "$out" | yq -o=json -I=0 'select(.kind == "Deployment" and .metadata.name != "r-eduide-control-plane-pool-scaler" and .metadata.name != "r-eduide-control-plane-git-proxy") | .spec.replicas * (.spec.template.spec.containers[0].resources.requests.memory | sub("Mi"; "") | to_number)' | paste -sd+ - | bc)
   [ "$total" -lt 150 ] || fail "memory requests are ${total}Mi, limit is 150Mi"

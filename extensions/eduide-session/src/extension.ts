@@ -1,12 +1,12 @@
 import * as vscode from "vscode";
-import { AgentClient, approveTarget, linkTarget, noticeText, type Notice } from "./agent";
+import { AgentClient, approveTarget, linkTarget, noticeText, plainText, type Notice } from "./agent";
 import { GitRewrite } from "./git";
 
 let client: AgentClient | undefined;
 
 function show(client: () => AgentClient | undefined, n: Notice) {
   if (n.kind === "info") {
-    const text = n.at ? `${n.message} (until ${new Date(n.at).toLocaleTimeString()})` : noticeText(n, vscode.env.language);
+    const text = n.at ? `${plainText(n.message)} (until ${new Date(n.at).toLocaleTimeString()})` : noticeText(n, vscode.env.language);
     const target = linkTarget(n);
     if (!target) {
       void vscode.window.showInformationMessage(text);
