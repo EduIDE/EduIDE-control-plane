@@ -17,6 +17,8 @@ config:
     issuerURL: https://keycloak.e2e.test/realms/eduide
     clientIDs: [eduide-landing]
     gatewayClientID: eduide-gateway
+    # Opens the admin API for alice only (realm role in realm.json); bob has no role.
+    admin: {rolePath: realm_access.roles, role: eduide-admin}
   sessionsPerUser: 3
   allowedHosts: [git.example.org, artemis.example.org]
   placement:

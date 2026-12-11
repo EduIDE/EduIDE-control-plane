@@ -1,15 +1,26 @@
 import * as vscode from "vscode";
-import { AgentClient, approveTarget, type Notice } from "./agent";
+import { AgentClient, approveTarget, linkTarget, noticeText, plainText, type Notice } from "./agent";
 import { GitRewrite } from "./git";
 
 let client: AgentClient | undefined;
 
 function show(client: () => AgentClient | undefined, n: Notice) {
-  const text = n.at ? `${n.message} (until ${new Date(n.at).toLocaleTimeString()})` : n.message;
   if (n.kind === "info") {
-    void vscode.window.showInformationMessage(text);
+    const text = n.at ? `${plainText(n.message)} (until ${new Date(n.at).toLocaleTimeString()})` : noticeText(n, vscode.env.language);
+    const target = linkTarget(n);
+    if (!target) {
+      void vscode.window.showInformationMessage(text);
+      return;
+    }
+    const open = "Open link";
+    void vscode.window.showInformationMessage(text, open).then((choice) => {
+      if (choice === open) {
+        void vscode.env.openExternal(vscode.Uri.parse(target));
+      }
+    });
     return;
   }
+  const text = n.at ? `${n.message} (until ${new Date(n.at).toLocaleTimeString()})` : n.message;
   if (n.kind === "git-approval") {
     const approve = "Approve";
     void vscode.window.showWarningMessage(text, approve).then((choice) => {

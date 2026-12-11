@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: EduIDE control plane API
-  version: 1.2.0
+  version: 1.3.0
   description: |
     Public REST API of the EduIDE service. Source of truth for server stubs and the TypeScript client.
     Rules (ADR 0010): only additive changes within v1; errors are RFC 9457 Problem Details with a stable `code`.
@@ -21,7 +21,7 @@ tags:
   - name: public
     description: "Unauthenticated health summary for the landing page (U17). Contains no user, session, host or capacity data."
   - name: admin
-    description: "Read-only admin API (U16). Needs the Keycloak role of `oidc.admin`; answers 404 when the deployment configures none, 403 without the role."
+    description: "Admin API (U16). Needs the Keycloak role of `oidc.admin`; answers 404 when the deployment configures none, 403 without the role. Read-only except for announcements (U19, ADR 0025)."
 paths:
   /status:
     get:
@@ -627,6 +627,60 @@ paths:
             application/json:
               schema: {type: array, items: {$ref: "#/components/schemas/AdminTemplate"}}
         default: {$ref: "#/components/responses/Problem"}
+  /admin/announcements:
+    get:
+      operationId: listAdminAnnouncements
+      tags: [admin]
+      description: All announcements (U19), ordered by `startsAt`. Entries are deleted 7 days after `endsAt`.
+      responses:
+        "200":
+          description: Announcements.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/AdminAnnouncement"}}
+        default: {$ref: "#/components/responses/Problem"}
+    post:
+      operationId: createAdminAnnouncement
+      tags: [admin]
+      description: Creates an announcement with revision 1. At most 20 exist; one more answers 409 `announcement-limit-reached`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AnnouncementInput"}
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AdminAnnouncement"}
+        default: {$ref: "#/components/responses/Problem"}
+  /admin/announcements/{name}:
+    parameters:
+      - $ref: "#/components/parameters/Name"
+    put:
+      operationId: updateAdminAnnouncement
+      tags: [admin]
+      description: Replaces the announcement. `showAsNew` raises the revision, so visitors who dismissed it see it again and sessions get it again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AnnouncementUpdate"}
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AdminAnnouncement"}
+        default: {$ref: "#/components/responses/Problem"}
+    delete:
+      operationId: deleteAdminAnnouncement
+      tags: [admin]
+      description: Deletes the announcement. Notices already shown in sessions stay.
+      responses:
+        "204": {description: Deleted.}
+        default: {$ref: "#/components/responses/Problem"}
   /admin/config:
     get:
       operationId: getAdminConfig
@@ -676,7 +730,7 @@ components:
         code:
           type: string
           description: Stable machine-readable code. New codes may be added within v1.
-          enum: [unauthorized, forbidden, not-found, invalid-input, unknown-key, persistence-not-allowed, template-not-found, workspace-not-found, workspace-lost, workspace-in-use, session-limit-reached, workspace-limit-reached, capacity-exhausted, start-failed, rate-limited, payload-too-large, git-invalid-state, git-state-expired, git-denied, git-provider-error, git-approval-disabled, git-access-not-allowed, git-approval-limit, git-not-a-provider, git-not-connected, internal]
+          enum: [unauthorized, forbidden, not-found, invalid-input, unknown-key, persistence-not-allowed, template-not-found, workspace-not-found, workspace-lost, workspace-in-use, session-limit-reached, workspace-limit-reached, capacity-exhausted, start-failed, rate-limited, payload-too-large, git-invalid-state, git-state-expired, git-denied, git-provider-error, git-approval-disabled, git-access-not-allowed, git-approval-limit, git-not-a-provider, git-not-connected, announcement-limit-reached, internal]
         sessions:
           description: Running sessions of the user, only with `session-limit-reached`.
           type: array
@@ -1308,3 +1362,58 @@ components:
           type: array
           description: Git hosts users can connect an account for. Absent when the deployment has none.
           items: {$ref: "#/components/schemas/PublicGitProvider"}
+        announcements:
+          type: array
+          description: Announcements whose display window contains now (U19), ordered by `eventStartsAt`, else `startsAt`. Absent when there is none.
+          items: {$ref: "#/components/schemas/PublicAnnouncement"}
+    PublicAnnouncement:
+      type: object
+      required: [id, message, startsAt, endsAt]
+      properties:
+        id: {type: string, description: "`<name>.<revision>`; changes when an admin shows the announcement as new."}
+        message: {type: string, maxLength: 1024, description: Plain text with newlines. Never render it as HTML.}
+        link: {type: string, maxLength: 2048}
+        startsAt: {type: string, format: date-time}
+        endsAt: {type: string, format: date-time}
+        eventStartsAt: {type: string, format: date-time}
+        eventEndsAt: {type: string, format: date-time}
+    AnnouncementInput:
+      type: object
+      required: [message, startsAt, endsAt]
+      properties:
+        message: {type: string, minLength: 1, maxLength: 1024, description: "Plain text; newlines allowed, no other control characters, no bidirectional marks, no Markdown link syntax `](`."}
+        link: {type: string, maxLength: 2048, description: "http(s) URL without credentials."}
+        startsAt: {type: string, format: date-time}
+        endsAt: {type: string, format: date-time, description: "After startsAt, at most 30 days later."}
+        eventStartsAt: {type: string, format: date-time, description: "Together with eventEndsAt; not after endsAt."}
+        eventEndsAt: {type: string, format: date-time}
+        ide: {type: boolean, default: false, description: "Also send the message as a notice to sessions."}
+    AnnouncementUpdate:
+      allOf:
+        - $ref: "#/components/schemas/AnnouncementInput"
+        - type: object
+          properties:
+            showAsNew: {type: boolean, default: false, description: "Raise the revision."}
+    AnnouncementAuthor:
+      type: object
+      required: [name, at]
+      description: An admin by name (ADR 0025), unlike users who appear only as ownerHash.
+      properties:
+        name: {type: string}
+        at: {type: string, format: date-time}
+    AdminAnnouncement:
+      type: object
+      required: [name, revision, message, startsAt, endsAt, ide, sentTo]
+      properties:
+        name: {type: string}
+        revision: {type: integer}
+        message: {type: string}
+        link: {type: string}
+        startsAt: {type: string, format: date-time}
+        endsAt: {type: string, format: date-time}
+        eventStartsAt: {type: string, format: date-time}
+        eventEndsAt: {type: string, format: date-time}
+        ide: {type: boolean}
+        sentTo: {type: integer, description: Sessions that exist now and got a notice for the current revision. The number shrinks when sessions end.}
+        createdBy: {$ref: "#/components/schemas/AnnouncementAuthor"}
+        updatedBy: {$ref: "#/components/schemas/AnnouncementAuthor"}

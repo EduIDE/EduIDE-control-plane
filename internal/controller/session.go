@@ -529,7 +529,7 @@ func (r *sessionReconciler) launchData(ctx context.Context, s *v1.IDESession) (m
 }
 
 // agentTarget is the control address and the bearer token of a pod's agent.
-func (r *sessionReconciler) agentTarget(ctx context.Context, pod *corev1.Pod) (string, string, error) {
+func (r *deps) agentTarget(ctx context.Context, pod *corev1.Pod) (string, string, error) {
 	base, err := r.agentURL(pod)
 	if err != nil {
 		return "", "", err

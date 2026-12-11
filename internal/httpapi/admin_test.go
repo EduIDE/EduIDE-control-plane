@@ -53,7 +53,7 @@ func newAdminEnv(t *testing.T, mutate func(*config.Config), objs ...client.Objec
 	if mutate != nil {
 		mutate(cfg)
 	}
-	k := fake.NewClientBuilder().WithScheme(testScheme()).WithObjects(append([]client.Object{javaTemplate()}, objs...)...).Build()
+	k := fake.NewClientBuilder().WithScheme(testScheme()).WithStatusSubresource(&v1alpha1.Announcement{}).WithObjects(append([]client.Object{javaTemplate()}, objs...)...).Build()
 	srv := NewServer(cfg, k, k, NewHub(), []byte("salt"))
 	srv.now, srv.hub.now = func() time.Time { return adminNow }, func() time.Time { return adminNow }
 	return &env{t: t, srv: srv, handler: srv.Handler(adminVerifier), k: k}

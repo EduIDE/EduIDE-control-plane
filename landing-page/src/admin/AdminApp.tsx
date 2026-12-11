@@ -5,12 +5,12 @@ import {
     ChevronDown,
     CircleAlert,
     ExternalLink,
-    Eye,
     Gauge,
     House,
     Layers,
     LayoutGrid,
     LogOut,
+    Megaphone,
     Monitor,
     Save
 } from 'lucide-react';
@@ -18,6 +18,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 
 import type { Api } from '../api';
 import type { AdminStatus } from '../apiTypes';
+import { Announcements } from '../components/Announcements';
 import { Footer } from '../components/Footer';
 import { Shell } from '../components/Shell';
 import { useNow } from '../components/useNow';
@@ -41,7 +42,8 @@ const PAGES: Record<AdminPageName, React.LazyExoticComponent<() => React.JSX.Ele
     workspaces: lazy(async () => ({ default: (await import('./pages/Workspaces')).WorkspacesPage })),
     problems: lazy(async () => ({ default: (await import('./pages/Problems')).ProblemsPage })),
     templates: lazy(async () => ({ default: (await import('./pages/Templates')).TemplatesPage })),
-    limits: lazy(async () => ({ default: (await import('./pages/Limits')).LimitsPage }))
+    limits: lazy(async () => ({ default: (await import('./pages/Limits')).LimitsPage })),
+    announcements: lazy(async () => ({ default: (await import('./pages/Announcements')).AnnouncementsPage }))
 };
 
 const NAV_ICONS = {
@@ -51,7 +53,8 @@ const NAV_ICONS = {
     workspaces: Save,
     problems: CircleAlert,
     templates: LayoutGrid,
-    limits: Gauge
+    limits: Gauge,
+    announcements: Megaphone
 };
 
 const LANG_LABELS: Record<Lang, string> = { en: 'EN', de: 'DE' };
@@ -185,7 +188,7 @@ const Panelled = ({ config, api, user, logoutUrl, lang, setLang, ta }: PanelledP
                         <NavItem key={p} page={p} active={page} count={counts[p]} go={go} ta={ta} />
                     ))}
                     <div className='sep'>{ta('nav.config')}</div>
-                    {(['templates', 'limits'] as const).map(p => (
+                    {(['templates', 'limits', 'announcements'] as const).map(p => (
                         <NavItem key={p} page={p} active={page} count={counts[p]} go={go} ta={ta} />
                     ))}
                     {(grafana || jaeger) && (
@@ -213,13 +216,10 @@ const Panelled = ({ config, api, user, logoutUrl, lang, setLang, ta }: PanelledP
                                 <span className={`a-dot${lost ? ' lost' : ''}`} />
                                 {lost ? ta('liveLost') : ta('live')}
                             </span>
-                            <span className='a-ro'>
-                                <Eye aria-hidden />
-                                {ta('readOnly')}
-                            </span>
                         </div>
                         <UserMenu user={user} logoutUrl={logoutUrl} lang={lang} setLang={setLang} ta={ta} />
                     </div>
+                    <Announcements baseUrl={config.apiBaseUrl} />
                     <main className='a-main'>
                         <Suspense fallback={<p role='status'>{ta('loading')}</p>}>
                             <Page key={page} />

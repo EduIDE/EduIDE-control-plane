@@ -4,6 +4,26 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 
 ## [Unreleased]
 
+EduIDE gains **announcements**: administrators publish a message such as a maintenance window at runtime, and everyone who opens EduIDE sees it, optionally also in running IDEs.
+
+### For users
+
+#### Students
+
+- **Announcements on the landing page.** A banner at the top of every page, also before signing in, shows the current announcements with an optional "More" link. A banner with a maintenance window shows the time in your time zone and turns to a warning color 24 hours before it starts and during it. Close a banner with the close button; it comes back when the warning phase starts or when an administrator shows the announcement as new.
+- **Notices in the IDE.** For announcements marked for IDEs, a running IDE shows a notice 30 minutes before a maintenance window starts (to all running sessions), and an IDE that starts in the 24 hours before the window or during it shows the notice at start. An announcement without a maintenance window is shown when the IDE starts during the display window or when the announcement begins. Each session gets at most two notices per announcement revision (start and soon).
+
+#### Administrators
+
+- **Admin page "Announcements".** Create, edit and delete announcements in the admin panel: text, optional link, display window of at most 30 days, optional maintenance window, "also show in running IDEs", and on edit "show as new" (shows the banner again and notifies IDEs again). The page shows who last changed an entry; admins appear by name there and nowhere else (ADR 0025).
+- The public `GET /api/v1/status` rate limit is 1000 requests per minute per IP, because every open landing page tab polls it every 60 s. The count "sent to" in the admin panel is the number of sessions that exist now and got a notice for the current revision; it shrinks when sessions end.
+- At most 20 announcements exist at a time; the control plane chart adds a `ResourceQuota` for it, so the account that installs the chart needs the right to create one.
+- The announcement text is plain text everywhere. The IDE extension escapes Markdown, and a text with the Markdown link syntax `](` is refused: use the link field. The operator deletes an announcement 7 days after its display window ended.
+- `GET /api/v1/status` stays a measured health summary. An announced maintenance does not change `overall`, and starts are not blocked.
+- Every change writes one log line of the service with the action, the announcement, its revision, the admin and the changed fields.
+- **Upgrade order:** the CRD chart first, because of the new CRD `Announcement`, then the control plane chart per deployment (the service and operator Roles gain the rights for it), then the landing page chart. IDE images need the new `eduide-session` extension to show the maintenance time and the link; older ones show the plain text once per IDE load. An IDE with `eduide-session` older than 0.4.0 shows a notice with a repeated message only once per IDE load.
+- The REST API gained additive endpoints and fields: `/admin/announcements` (list, create, update, delete), the problem code `announcement-limit-reached`, and `announcements` in `GET /api/v1/status`. The agent protocol `Notice` gained optional `id`, `link`, `eventStartsAt`, `eventEndsAt`.
+
 ## [3.2.0] - 2026-12-07
 
 EduIDE 3.2.0 makes the landing page installable as an app, shows the release version in its footer, and fixes switching accounts.

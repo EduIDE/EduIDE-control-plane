@@ -119,7 +119,13 @@ type fakeAgent struct {
 	mu      sync.Mutex
 	claims  []agentapi.ClaimRequest
 	notices []agentapi.Notice
-	tokens  []string
+	// noticeAuth is the Authorization header of each notice, so tests can tell the sessions apart.
+	noticeAuth []string
+	// claimAuth is the Authorization header of each claim, in the order of claims.
+	claimAuth []string
+	// notifyFail makes /v1/notify answer 503; notifyTries counts every call.
+	notifyFail  bool
+	notifyTries int
 	// activity is the lastActivity /v1/status reports; down makes /v1/status fail.
 	activity *time.Time
 	down     bool
@@ -140,7 +146,6 @@ func (a *fakeAgent) set(f func(*fakeAgent)) {
 func (a *fakeAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.tokens = append(a.tokens, r.Header.Get("Authorization"))
 	switch r.URL.Path {
 	case "/v1/claim":
 		var c agentapi.ClaimRequest
@@ -151,6 +156,7 @@ func (a *fakeAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.claims = append(a.claims, c)
+		a.claimAuth = append(a.claimAuth, r.Header.Get("Authorization"))
 	case "/v1/status":
 		if a.down {
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -158,9 +164,15 @@ func (a *fakeAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(agentapi.Status{Claimed: !a.unclaimed, Ready: !a.unclaimed, LastActivity: a.activity, Milestones: &a.milestones})
 	case "/v1/notify":
+		a.notifyTries++
+		if a.notifyFail {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		var n agentapi.Notice
 		_ = json.NewDecoder(r.Body).Decode(&n)
 		a.notices = append(a.notices, n)
+		a.noticeAuth = append(a.noticeAuth, r.Header.Get("Authorization"))
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

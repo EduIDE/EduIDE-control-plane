@@ -4,6 +4,13 @@
   "sslRequired": "none",
   "registrationAllowed": false,
   "accessTokenLifespan": 600,
+  "roles": {
+    "realm": [
+      {
+        "name": "eduide-admin"
+      }
+    ]
+  },
   "clients": [
     {
       "clientId": "eduide-gateway",
@@ -45,6 +52,9 @@
       "email": "alice@example.org",
       "firstName": "Alice",
       "lastName": "Tester",
+      "realmRoles": [
+        "eduide-admin"
+      ],
       "credentials": [
         {
           "type": "password",

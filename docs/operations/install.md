@@ -111,7 +111,7 @@ Go back:
 
 ## Admin role
 
-The read-only admin API (`/api/v1/admin/*`, [ADR 0021](../adr/0021-admin-api-and-public-status.md)) is off until you configure a Keycloak role.
+The admin API (`/api/v1/admin/*`, [ADR 0021](../adr/0021-admin-api-and-public-status.md); read-only except announcements) is off until you configure a Keycloak role.
 Without it every admin route answers 404; with it, users without the role get 403.
 
 1. Create the role. Realm role: Realm roles, Create role, name `eduide-admin`. Client role: Clients, the landing page client, Roles, Create role, name `eduide-admin`.
