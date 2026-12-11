@@ -8,7 +8,7 @@ COPY src ./src
 COPY public ./public
 RUN npm run build
 
-FROM golang:1.27.4-alpine AS server
+FROM golang:1.27.5-alpine AS server
 WORKDIR /src
 COPY server/go.mod ./
 COPY server/*.go ./

@@ -31,7 +31,7 @@ Each row links the ADRs that implement it.
 
 | Nr. | Topic | Decision | ADR |
 |---|---|---|---|
-| U1 | Go | Go 1.27.4. | [0002](0002-go-single-module-four-binaries.md) |
+| U1 | Go | Go 1.27.5. | [0002](0002-go-single-module-four-binaries.md) |
 | U2 | Monorepo | Holds the control plane (operator, service, authz, agent), the pool scaler and the landing page (history kept with `git subtree`), the extension `eduide-session`, charts (CRDs, control plane, landing page), docs and ADRs. IDE images, `EduIDE-Helm`, e2e and load tests for real images, and other extensions stay outside. The workspace garbage collector is dropped. One release tag `vX.Y.Z` versions everything. | [0002](0002-go-single-module-four-binaries.md), [0018](0018-charts-oci.md) |
 | U3 | GitHub | Public repo `EduIDE/EduIDE-control-plane`, marked experimental in README, description and topics. Images under `ghcr.io/eduide/eduide-control-plane/*`. | [0002](0002-go-single-module-four-binaries.md), [0018](0018-charts-oci.md) |
 | U4 | CI | `golangci-lint`, `go test` with envtest, `govulncheck`, Trivy, `npm audit` and ESLint, Gitleaks, Renovate. API fidelity: OpenAPI lint, `oasdiff`, contract tests, CRD schema diff, `make generate` without diff. Path filters per part. | [0010](0010-rest-api-spec-first.md), [0011](0011-crd-versioning-cel.md), [0015](0015-test-strategy.md) |

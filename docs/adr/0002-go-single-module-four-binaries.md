@@ -28,7 +28,7 @@ We choose the language, the framework, the repository layout and the image shape
 
 Chosen option: "Go, one module, four binaries with separate images".
 
-- Go 1.27.4 (U1), controller-runtime in kubebuilder layout.
+- Go 1.27.5 (U1), controller-runtime in kubebuilder layout.
 - Module path `github.com/EduIDE/EduIDE-control-plane`, repository `EduIDE/EduIDE-control-plane` (G11, U3).
   The repository is public and marked experimental in the README, description and topics.
 - Binaries: `cmd/operator`, `cmd/service`, `cmd/authz`, `cmd/agent`.

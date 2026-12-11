@@ -4,6 +4,10 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 
 ## [Unreleased]
 
+### For operators
+
+- Go 1.27.5 and `golang.org/x/net` 0.64.0, which fix GO-2026-7051 and GO-2026-7052 (HTTP/2).
+
 ## [3.2.0] - 2026-12-07
 
 EduIDE 3.2.0 makes the landing page installable as an app, shows the release version in its footer, and fixes switching accounts.
