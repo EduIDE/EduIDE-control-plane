@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import html from '../index.html?raw';
-import manifestRaw from '../public/manifest.webmanifest?raw';
 import faviconSvg from '../public/favicon.svg?raw';
+import manifestRaw from '../public/manifest.webmanifest?raw';
 
 const publicFiles = Object.keys(import.meta.glob('../public/*.png')).map(f => f.replace('../public', ''));
 const manifest = JSON.parse(manifestRaw) as {
