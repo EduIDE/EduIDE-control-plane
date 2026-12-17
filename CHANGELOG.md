@@ -11,6 +11,7 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 ### For operators
 
 - Go 1.27.5 and `golang.org/x/net` 0.64.0, which fix GO-2026-7051 and GO-2026-7052 (HTTP/2).
+- The landing page builds with Vite 8.3.8, which fixes GHSA-p4f5-76q4-ffq7 (remote code execution through a network-exposed dev server; the production image serves built files only).
 
 ## [3.2.0] - 2026-12-07
 
