@@ -1,3 +1,3 @@
 module github.com/EduIDE/EduIDE-control-plane/landing-page/server
 
-go 1.27.4
+go 1.27.5
