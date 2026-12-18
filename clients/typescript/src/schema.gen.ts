@@ -532,6 +532,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description All announcements (U19), ordered by `startsAt`. Entries are deleted 7 days after `endsAt`. */
+        get: operations["listAdminAnnouncements"];
+        put?: never;
+        /** @description Creates an announcement with revision 1. At most 20 exist; one more answers 409 `announcement-limit-reached`. */
+        post: operations["createAdminAnnouncement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/announcements/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["Name"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Replaces the announcement. `showAsNew` raises the revision, so visitors who dismissed it see it again and sessions get it again. */
+        put: operations["updateAdminAnnouncement"];
+        post?: never;
+        /** @description Deletes the announcement. Notices already shown in sessions stay. */
+        delete: operations["deleteAdminAnnouncement"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/config": {
         parameters: {
             query?: never;
@@ -562,7 +600,7 @@ export interface components {
              * @description Stable machine-readable code. New codes may be added within v1.
              * @enum {string}
              */
-            code: "unauthorized" | "forbidden" | "not-found" | "invalid-input" | "unknown-key" | "persistence-not-allowed" | "template-not-found" | "workspace-not-found" | "workspace-lost" | "workspace-in-use" | "session-limit-reached" | "workspace-limit-reached" | "capacity-exhausted" | "start-failed" | "rate-limited" | "payload-too-large" | "git-invalid-state" | "git-state-expired" | "git-denied" | "git-provider-error" | "git-approval-disabled" | "git-access-not-allowed" | "git-approval-limit" | "git-not-a-provider" | "git-not-connected" | "internal";
+            code: "unauthorized" | "forbidden" | "not-found" | "invalid-input" | "unknown-key" | "persistence-not-allowed" | "template-not-found" | "workspace-not-found" | "workspace-lost" | "workspace-in-use" | "session-limit-reached" | "workspace-limit-reached" | "capacity-exhausted" | "start-failed" | "rate-limited" | "payload-too-large" | "git-invalid-state" | "git-state-expired" | "git-denied" | "git-provider-error" | "git-approval-disabled" | "git-access-not-allowed" | "git-approval-limit" | "git-not-a-provider" | "git-not-connected" | "announcement-limit-reached" | "internal";
             /** @description Running sessions of the user, only with `session-limit-reached`. */
             sessions?: components["schemas"]["Session"][];
         };
@@ -1178,6 +1216,80 @@ export interface components {
             templates: components["schemas"]["PublicTemplate"][];
             /** @description Git hosts users can connect an account for. Absent when the deployment has none. */
             gitProviders?: components["schemas"]["PublicGitProvider"][];
+            /** @description Announcements whose display window contains now (U19), ordered by `eventStartsAt`, else `startsAt`. Absent when there is none. */
+            announcements?: components["schemas"]["PublicAnnouncement"][];
+        };
+        PublicAnnouncement: {
+            /** @description `<name>.<revision>`; changes when an admin shows the announcement as new. */
+            id: string;
+            /** @description Plain text with newlines. Never render it as HTML. */
+            message: string;
+            link?: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            /** Format: date-time */
+            eventStartsAt?: string;
+            /** Format: date-time */
+            eventEndsAt?: string;
+        };
+        AnnouncementInput: {
+            /** @description Plain text; newlines allowed, no other control characters, no bidirectional marks, no Markdown link syntax `](`. */
+            message: string;
+            /** @description http(s) URL without credentials. */
+            link?: string;
+            /** Format: date-time */
+            startsAt: string;
+            /**
+             * Format: date-time
+             * @description After startsAt, at most 30 days later.
+             */
+            endsAt: string;
+            /**
+             * Format: date-time
+             * @description Together with eventEndsAt; not after endsAt.
+             */
+            eventStartsAt?: string;
+            /** Format: date-time */
+            eventEndsAt?: string;
+            /**
+             * @description Also send the message as a notice to sessions.
+             * @default false
+             */
+            ide: boolean;
+        };
+        AnnouncementUpdate: components["schemas"]["AnnouncementInput"] & {
+            /**
+             * @description Raise the revision.
+             * @default false
+             */
+            showAsNew: boolean;
+        };
+        /** @description An admin by name (ADR 0025), unlike users who appear only as ownerHash. */
+        AnnouncementAuthor: {
+            name: string;
+            /** Format: date-time */
+            at: string;
+        };
+        AdminAnnouncement: {
+            name: string;
+            revision: number;
+            message: string;
+            link?: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            /** Format: date-time */
+            eventStartsAt?: string;
+            /** Format: date-time */
+            eventEndsAt?: string;
+            ide: boolean;
+            /** @description Sessions that exist now and got a notice for the current revision. The number shrinks when sessions end. */
+            sentTo: number;
+            createdBy?: components["schemas"]["AnnouncementAuthor"];
+            updatedBy?: components["schemas"]["AnnouncementAuthor"];
         };
     };
     responses: {
@@ -2151,6 +2263,100 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AdminTemplate"][];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    listAdminAnnouncements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Announcements. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAnnouncement"][];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    createAdminAnnouncement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnouncementInput"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAnnouncement"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateAdminAnnouncement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["Name"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnnouncementUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAnnouncement"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deleteAdminAnnouncement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: components["parameters"]["Name"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

@@ -127,6 +127,9 @@ func SetupWithManager(mgr ctrl.Manager, o Options) error {
 	if err := (&workspaceReconciler{deps: d}).setup(mgr); err != nil {
 		return err
 	}
+	if err := (&announcementReconciler{deps: d}).setup(mgr); err != nil {
+		return err
+	}
 	return mgr.Add(manager.RunnableFunc(d.runGauges))
 }
 

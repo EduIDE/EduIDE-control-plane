@@ -20,8 +20,8 @@ Since [0020](../adr/0020-landing-page-data-in-the-api.md): `Session.stopsAt` and
 Health and metrics are on a separate port and are not part of the spec.
 Since [0021](../adr/0021-admin-api-and-public-status.md):
 - Public, no token (U17): `getPublicStatus` (`GET /status`, cached 15 s, rate limited per IP).
-- Admin API, read-only, tag `admin` (U16): `getAdminStatus`, `watchAdminStatus` (SSE), `listAdminPools`, `listAdminSessions`, `watchAdminSessions` (SSE), `getAdminSession`, `listAdminWorkspaces`, `getAdminProblems`, `listAdminTemplates`, `getAdminConfig`. They need the Keycloak role of `oidc.admin` (403 without it) and answer 404 while the deployment configures no role. Users appear only as `ownerHash`, launch data only as key names.
-Admin changes go through Helm values and the CRDs; there is no write endpoint.
+- Admin API, read-only except announcements, tag `admin` (U16, U19): `getAdminStatus`, `watchAdminStatus` (SSE), `listAdminPools`, `listAdminSessions`, `watchAdminSessions` (SSE), `getAdminSession`, `listAdminWorkspaces`, `getAdminProblems`, `listAdminTemplates`, `getAdminConfig`. They need the Keycloak role of `oidc.admin` (403 without it) and answer 404 while the deployment configures no role. Users appear only as `ownerHash`, launch data only as key names.
+Since [0025](../adr/0025-announcements.md) the admin API writes announcements: `listAdminAnnouncements`, `createAdminAnnouncement`, `updateAdminAnnouncement` (`showAsNew` raises the revision), `deleteAdminAnnouncement`. Admins appear there by name (`createdBy`, `updatedBy`), the only exception to the hash rule. At most 20 announcements exist (409 `announcement-limit-reached`). `GET /status` lists the active ones in `announcements`. All other admin changes go through Helm values and the CRDs.
 Since [0023](../adr/0023-git-accounts-and-git-proxy.md), tag `git`. All endpoints need the bearer token and answer 404 while the deployment configures no provider (except `GET /git/providers`, which is then empty).
 
 | Operation | Request | Answer | Problem codes |

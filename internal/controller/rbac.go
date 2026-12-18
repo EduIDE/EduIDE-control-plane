@@ -7,6 +7,8 @@ package controller
 // +kubebuilder:rbac:groups=eduide.github.io,resources=idetemplates/status;idepools/status;idesessions/status;ideworkspaces/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=eduide.github.io,resources=idetemplates/finalizers;idepools/finalizers;idesessions/finalizers;ideworkspaces/finalizers,verbs=update
 // +kubebuilder:rbac:groups=eduide.github.io,resources=idesessions;ideworkspaces,verbs=delete
+// +kubebuilder:rbac:groups=eduide.github.io,resources=announcements,verbs=get;list;watch;delete
+// +kubebuilder:rbac:groups=eduide.github.io,resources=announcements/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups="",resources=pods;services;secrets;persistentvolumeclaims,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
 // +kubebuilder:rbac:groups=events.k8s.io,resources=events,verbs=create;patch

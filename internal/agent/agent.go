@@ -12,12 +12,14 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/EduIDE/EduIDE-control-plane/internal/agentapi"
@@ -28,9 +30,11 @@ const (
 	// TokenHeader carries the instance token set by the HTTPRoute.
 	TokenHeader   = "X-EduIDE-Instance-Token" //nolint:gosec // header name, not a credential
 	maxClaimBytes = 16 << 10
-	maxNotices    = 16
-	maxPollSecs   = 60
-	readyCacheTTL = time.Second
+	// maxNotifyBytes fits a 1024 character message of JSON-escaped characters (6 bytes each) plus a 2048 character link.
+	maxNotifyBytes = 32 << 10
+	maxNotices     = 16
+	maxPollSecs    = 60
+	readyCacheTTL  = time.Second
 	// maxMilestones is the number of distinct milestone names: four set by the agent, four reported by the extension.
 	maxMilestones = 8
 )
@@ -231,11 +235,34 @@ func (a *Agent) status(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, st)
 }
 
+var announcementLink = regexp.MustCompile(`^https?://[^\s@/?#]+([/?#]\S*)?$`)
+
+// validAnnouncementFields checks the fields only an info notice may carry (ADR 0025).
+func validAnnouncementFields(n agentapi.Notice) bool {
+	if n.Id == nil && n.Link == nil && n.EventStartsAt == nil && n.EventEndsAt == nil {
+		return true
+	}
+	if n.Kind != agentapi.Info || (n.EventStartsAt == nil) != (n.EventEndsAt == nil) {
+		return false
+	}
+	if n.Link != nil {
+		// Same rule as the CRD pattern and the service.
+		// \s in Go is ASCII only, so Unicode spaces such as NBSP are checked apart, as the extension does.
+		return utf8.RuneCountInString(*n.Link) <= 2048 && announcementLink.MatchString(*n.Link) && !strings.ContainsFunc(*n.Link, unicode.IsSpace)
+	}
+	return true
+}
+
 func (a *Agent) notify(w http.ResponseWriter, r *http.Request) {
 	var n agentapi.Notice
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxClaimBytes)).Decode(&n); err != nil ||
-		!n.Kind.Valid() || n.Kind == agentapi.GitApproval || utf8.RuneCountInString(n.Message) > 1024 {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxNotifyBytes)).Decode(&n); err != nil ||
+		!n.Kind.Valid() || n.Kind == agentapi.GitApproval || utf8.RuneCountInString(n.Message) > 1024 || !validAnnouncementFields(n) {
 		http.Error(w, "invalid notice", http.StatusBadRequest)
+		return
+	}
+	if n.EventEndsAt != nil && n.EventEndsAt.Before(time.Now()) {
+		a.log.Info("expired notice dropped", "kind", string(n.Kind))
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	if n.At != nil && n.At.Before(time.Now()) {
@@ -330,7 +357,7 @@ func (a *Agent) snapshot(approvals bool) (agentapi.LocalSession, <-chan struct{}
 	}
 	// A notice can expire while it waits in the queue.
 	n := slices.DeleteFunc(slices.Clone(a.notices), func(n agentapi.Notice) bool {
-		return n.At != nil && n.At.Before(time.Now()) || n.Kind == agentapi.GitApproval && !approvals
+		return n.At != nil && n.At.Before(time.Now()) || n.EventEndsAt != nil && n.EventEndsAt.Before(time.Now()) || n.Kind == agentapi.GitApproval && !approvals
 	})
 	if len(n) > 0 {
 		s.Notices = &n

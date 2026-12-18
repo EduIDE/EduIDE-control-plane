@@ -1,0 +1,11 @@
+{{- /* The service checks the cap of 20 before it creates; parallel creates pass that check together.
+       The quota is the hard limit, and the service answers its refusal as announcement-limit-reached. */ -}}
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: {{ include "ecp.fullname" . }}-announcements
+  labels:
+    {{- include "ecp.labels" . | nindent 4 }}
+spec:
+  hard:
+    count/announcements.eduide.github.io: "20"

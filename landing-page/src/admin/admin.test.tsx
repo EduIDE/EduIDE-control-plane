@@ -246,8 +246,27 @@ describe('access', () => {
     });
 });
 
+describe('announcements in the panel', () => {
+    it('has its own nav entry and page, and the banner shows on every admin page', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(
+                async () =>
+                    new Response(
+                        JSON.stringify({ announcements: [{ id: 'a.1', message: 'Down tonight', startsAt: iso(-MIN), endsAt: iso(DAY) }] })
+                    )
+            )
+        );
+        await open('/admin/announcements', mockApi({ '/admin/announcements': [] }));
+        await screen.findByText('No announcements.');
+        within(screen.getByRole('navigation', { name: 'Admin' })).getByRole('link', { name: /Announcements/ });
+        expect((await screen.findByRole('region', { name: 'Announcements' })).textContent).toContain('Down tonight');
+        vi.unstubAllGlobals();
+    });
+});
+
 describe('layout', () => {
-    it('has the nav with counts, the live and read only marks, and the shared footer', async () => {
+    it('has the nav with counts, the live mark, and the shared footer', async () => {
         await open('/admin');
         const nav = await screen.findByRole('navigation', { name: 'Admin' });
         within(nav).getByRole('link', { name: /Status/ });
@@ -256,7 +275,7 @@ describe('layout', () => {
         await waitFor(() => expect(within(nav).getByRole('link', { name: /Templates/ }).textContent).toContain('2'));
         expect(within(nav).getByRole('link', { name: 'Grafana' }).getAttribute('href')).toBe('https://grafana.example.org/');
         screen.getByText('Live');
-        screen.getByText('Read only');
+        expect(screen.queryByText('Read only')).toBeNull();
         screen.getByRole('link', { name: 'GitHub' });
         screen.getByRole('link', { name: 'Status', hidden: false });
     });

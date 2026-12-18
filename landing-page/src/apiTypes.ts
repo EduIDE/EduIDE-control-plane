@@ -4,6 +4,7 @@ import type { components } from './api-client/schema.gen';
 type Schemas = components['schemas'];
 
 export type PublicStatus = Schemas['PublicStatus'];
+export type PublicAnnouncement = Schemas['PublicAnnouncement'];
 export type PublicTemplate = Schemas['PublicTemplate'];
 export type ServiceLevel = Schemas['ServiceLevel'];
 export type AdminStatus = Schemas['AdminStatus'];
@@ -18,6 +19,7 @@ export type AdminProblems = Schemas['AdminProblems'];
 export type AdminProblemEvent = Schemas['AdminProblemEvent'];
 export type AdminTemplate = Schemas['AdminTemplate'];
 export type AdminConfig = Schemas['AdminConfig'];
+export type AdminAnnouncement = Schemas['AdminAnnouncement'];
 
 export type GitProvider = Schemas['GitProvider'];
 export type GitPreflightResponse = Schemas['GitPreflightResponse'];

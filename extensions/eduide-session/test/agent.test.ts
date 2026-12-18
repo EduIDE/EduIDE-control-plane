@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { AgentClient, approveTarget, type LocalSession, type Notice } from "../src/agent";
+import { AgentClient, approveTarget, linkTarget, noticeText, type LocalSession, type Notice } from "../src/agent";
 
 function fakeAgent() {
   let session: LocalSession = { version: 0, claimed: false };
@@ -242,4 +242,105 @@ test("the poll asks for approval notices", async () => {
   await until(() => agent.queries.length > 0);
   assert.match(agent.queries[0], /[?&]approvals=1(&|$)/);
   await done();
+});
+
+test("an info notice with an id shows once, also across reloads and repeated polls", async () => {
+  const mem = new Map<string, unknown>();
+  const store = {
+    get: <T>(k: string, f: T) => (mem.has(k) ? (mem.get(k) as T) : f),
+    update: async (k: string, v: unknown) => void mem.set(k, v),
+  };
+  const n: Notice = { kind: "info", message: "maintenance", id: "a.1" };
+  const runOnce = async (notices: Notice[], polls = 1) => {
+    const agent = fakeAgent();
+    const shown: Notice[] = [];
+    const c = new AgentClient({ baseUrl: await agent.listen(), onNotice: (x) => shown.push(x), store, pollTimeoutSec: 1, minBackoffMs: 10 });
+    c.start();
+    for (let v = 1; v <= polls; v++) {
+      agent.set({ version: v, claimed: true, data: {}, notices });
+      await until(() => c.getEnvState().injected);
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    await c.stop();
+    await agent.close();
+    return shown;
+  };
+  assert.equal((await runOnce([n], 3)).length, 1);
+  assert.equal(mem.get("eduide.shownNotices") instanceof Array && (mem.get("eduide.shownNotices") as string[]).includes("info|a.1"), true);
+  assert.equal((await runOnce([n])).length, 0);
+  assert.equal((await runOnce([{ ...n, id: "a.2" }])).length, 1);
+});
+
+test("the same message with a new id shows again; start and soon of one revision both show once", async () => {
+  const mem = new Map<string, unknown>();
+  const store = {
+    get: <T>(k: string, f: T) => (mem.has(k) ? (mem.get(k) as T) : f),
+    update: async (k: string, v: unknown) => void mem.set(k, v),
+  };
+  const notice = (id: string): Notice => ({ kind: "info", message: "maintenance", id });
+  const agent = fakeAgent();
+  const shown: Notice[] = [];
+  const c = new AgentClient({ baseUrl: await agent.listen(), onNotice: (x) => shown.push(x), store, pollTimeoutSec: 1, minBackoffMs: 10 });
+  c.start();
+  const poll = async (v: number, notices: Notice[]) => {
+    agent.set({ version: v, claimed: true, data: {}, notices });
+    await new Promise((r) => setTimeout(r, 60));
+  };
+  await poll(1, [notice("a.1:start")]);
+  await poll(2, [notice("a.1:start"), notice("a.1:soon")]);
+  await poll(3, [notice("a.1:start"), notice("a.1:soon"), notice("a.2:start")]);
+  await c.stop();
+  await agent.close();
+  assert.deepEqual(shown.map((x) => x.id), ["a.1:start", "a.1:soon", "a.2:start"]);
+  // a reload shows neither of them again
+  const again: Notice[] = [];
+  const agent2 = fakeAgent();
+  const c2 = new AgentClient({ baseUrl: await agent2.listen(), onNotice: (x) => again.push(x), store, pollTimeoutSec: 1, minBackoffMs: 10 });
+  c2.start();
+  await poll2(agent2, [notice("a.1:start"), notice("a.1:soon")]);
+  await c2.stop();
+  await agent2.close();
+  assert.equal(again.length, 0);
+});
+
+async function poll2(agent: ReturnType<typeof fakeAgent>, notices: Notice[]) {
+  agent.set({ version: 1, claimed: true, data: {}, notices });
+  await new Promise((r) => setTimeout(r, 60));
+}
+
+test("noticeText appends the event window in the given locale and zone", () => {
+  // ICU versions differ on commas between en-GB date parts, so commas are ignored.
+  const text = (n: Notice, l: string, z: string) => noticeText(n, l, z).replace(/,/g, "");
+  const base: Notice = { kind: "info", message: "Maintenance" };
+  const sameDay = { ...base, eventStartsAt: "2026-12-11T18:00:00Z", eventEndsAt: "2026-12-11T20:00:00Z" };
+  assert.equal(text(sameDay, "en-GB", "UTC"), "Maintenance (Fri 11 Dec 18:00-20:00 UTC)");
+  assert.match(text(sameDay, "de", "UTC"), /^Maintenance \(Fr\.? 11\. Dez\.? 18:00-20:00 UTC\)$/);
+  const nextDay = { ...sameDay, eventEndsAt: "2026-12-12T02:00:00Z" };
+  assert.equal(text(nextDay, "en-GB", "UTC"), "Maintenance (Fri 11 Dec 18:00 - Sat 12 Dec 02:00 UTC)");
+  assert.equal(text(nextDay, "en-GB", "Europe/Berlin"), "Maintenance (Fri 11 Dec 19:00 - Sat 12 Dec 03:00 CET)");
+  const acrossDst = { ...base, eventStartsAt: "2026-10-25T00:30:00Z", eventEndsAt: "2026-10-25T02:30:00Z" };
+  assert.equal(text(acrossDst, "en-GB", "Europe/Berlin"), "Maintenance (Sun 25 Oct 02:30 CEST-03:30 CET)");
+  assert.equal(text({ ...base, eventStartsAt: sameDay.eventStartsAt }, "en-GB", "UTC"), "Maintenance");
+  assert.equal(text({ ...base, eventStartsAt: "x", eventEndsAt: "y" }, "en-GB", "UTC"), "Maintenance");
+  assert.equal(noticeText(sameDay, "not a locale!!", "UTC").startsWith("Maintenance ("), true);
+});
+
+test("noticeText escapes Markdown, so the IDE shows the announcement literally", () => {
+  const n: Notice = { kind: "info", message: "Sign in: [https://a.example](https://b.example) **now** `x` <b> a_b \\ ~~" };
+  assert.equal(noticeText(n, "en-GB", "UTC"), "Sign in: \\[https://a.example\\](https://b.example) \\*\\*now\\*\\* \\`x\\` \\<b\\> a\\_b \\\\ \\~\\~");
+  const ev = { ...n, message: "[a](https://b.example)", eventStartsAt: "2026-12-11T18:00:00Z", eventEndsAt: "2026-12-11T20:00:00Z" };
+  assert.equal(noticeText(ev, "en-GB", "UTC").startsWith("\\[a\\](https://b.example) ("), true);
+});
+
+test("linkTarget accepts only http(s) links on info notices", () => {
+  const n = (link?: string): Notice => ({ kind: "info", message: "m", link });
+  assert.equal(linkTarget(n("https://eduide.test/status")), "https://eduide.test/status");
+  assert.equal(linkTarget(n("http://eduide.test/")), "http://eduide.test/");
+  for (const bad of ["javascript:alert(1)", "file:///etc/passwd", "ftp://x", "//x.test", "", "HTTPS://eduide.test/", "https://u:p@eduide.test/", "https://eduide.test/a b", "https://#x", "https://?q=1", "https://user@eduide.test", "https://eduide.test/" + "a".repeat(2040)]) {
+    assert.equal(linkTarget(n(bad)), undefined, bad);
+  }
+  for (const ok of ["https://example.org?email=a@b", "https://example.org/%ZZ", "https://example.org/" + "é".repeat(1100)]) {
+    assert.equal(linkTarget(n(ok)), ok, ok);
+  }
+  assert.equal(linkTarget(n(undefined)), undefined);
 });

@@ -1,6 +1,6 @@
 # eduide-control-plane-crds
 
-The four CRDs of the EduIDE control plane: `IDETemplate`, `IDEPool`, `IDESession`, `IDEWorkspace` (group `eduide.github.io`).
+The five CRDs of the EduIDE control plane: `IDETemplate`, `IDEPool`, `IDESession`, `IDEWorkspace`, `Announcement` (group `eduide.github.io`).
 The files in `templates/` are copies of `config/crd/*.yaml`, written by `make generate`.
 Never edit them here.
 

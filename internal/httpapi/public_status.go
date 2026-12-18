@@ -5,8 +5,11 @@ package httpapi
 // capacity limit, pool target or error detail. TestPublicStatusAllowlist guards that.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"slices"
@@ -21,7 +24,7 @@ import (
 
 const (
 	publicCacheTTL       = 15 * time.Second
-	publicPerMinute      = 100 // many students share one campus NAT address; the answer is cached anyway
+	publicPerMinute      = 1000 // every open landing page tab polls every 60 s behind shared campus NAT addresses; the answer is cached anyway
 	publicMaxLimiters    = 10000
 	slowP95              = 60 * time.Second
 	slowWindow           = 15 * time.Minute
@@ -72,7 +75,7 @@ func (s *Server) allowIP(ip string) bool {
 		l = rate.NewLimiter(rate.Limit(float64(publicPerMinute)/60), publicPerMinute)
 		s.ipLimiters[ip] = l
 	}
-	return l.Allow()
+	return l.AllowN(s.now(), 1)
 }
 
 func worse(a, b ServiceLevel) ServiceLevel {
@@ -166,12 +169,48 @@ func (s *Server) publicStatus(ctx context.Context) ([]byte, *apiError) {
 		}
 		out.GitProviders = &gp
 	}
+	out.Announcements = s.publicAnnouncements(ctx, now)
 	out.Overall = worse(worse(out.Parts.SignIn, out.Parts.Starting), out.Parts.Workspaces)
 	b, err := json.Marshal(out)
 	if err != nil {
 		return nil, internalError(err)
 	}
 	return b, nil
+}
+
+// publicAnnouncements lists the entries whose display window contains now (U19). A failed read shows none:
+// the status must not fail because of a banner.
+func (s *Server) publicAnnouncements(ctx context.Context, now time.Time) *[]PublicAnnouncement {
+	l, err := s.announcements(ctx, s.r)
+	if err != nil {
+		slog.Warn("announcements unavailable for the public status", "error", err.Error())
+		return nil
+	}
+	active := slices.DeleteFunc(l, func(a v1alpha1.Announcement) bool {
+		return a.Spec.StartsAt.After(now) || !now.Before(a.Spec.EndsAt.Time)
+	})
+	if len(active) == 0 {
+		return nil
+	}
+	key := func(a *v1alpha1.Announcement) time.Time {
+		if a.Spec.EventStartsAt != nil {
+			return a.Spec.EventStartsAt.Time
+		}
+		return a.Spec.StartsAt.Time
+	}
+	slices.SortFunc(active, func(a, b v1alpha1.Announcement) int {
+		return cmp.Or(key(&a).Compare(key(&b)), strings.Compare(a.Name, b.Name))
+	})
+	out := make([]PublicAnnouncement, 0, len(active))
+	for i := range active {
+		a := &active[i]
+		out = append(out, PublicAnnouncement{
+			Id: fmt.Sprintf("%s.%d", a.Name, a.Spec.Revision), Message: a.Spec.Message, Link: emptyToNil(a.Spec.Link),
+			StartsAt: a.Spec.StartsAt.UTC(), EndsAt: a.Spec.EndsAt.UTC(),
+			EventStartsAt: optTime(a.Spec.EventStartsAt), EventEndsAt: optTime(a.Spec.EventEndsAt),
+		})
+	}
+	return &out
 }
 
 func (s *Server) GetPublicStatus(w http.ResponseWriter, r *http.Request) {

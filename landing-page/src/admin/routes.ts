@@ -1,4 +1,4 @@
-export const ADMIN_PAGES = ['status', 'pools', 'sessions', 'workspaces', 'problems', 'templates', 'limits'] as const;
+export const ADMIN_PAGES = ['status', 'pools', 'sessions', 'workspaces', 'problems', 'templates', 'limits', 'announcements'] as const;
 export type AdminPageName = (typeof ADMIN_PAGES)[number];
 
 /** `/admin` is the status page, `/admin/<page>` the others. Unknown subpaths show the status page. */

@@ -34,6 +34,8 @@ const (
 	AnnotationGitLastUsed    = Prefix + "git-last-used"    // RFC 3339 time a session last used a git account, written at most once per 24h
 	AnnotationGitRefreshLock = Prefix + "git-refresh-lock" // RFC 3339 time until which one replica refreshes the token
 	AnnotationRetain         = Prefix + "retain"           // "true" on an IDEWorkspace cancels expiry (G19)
+	// Announcement notices sent to a session, as "<id>:start" and "<id>:soon" separated by commas (ADR 0025).
+	AnnotationAnnouncementsSent = Prefix + "announcements-sent"
 
 	// Pool scaler annotations on IDEPool (G6).
 	AnnotationScalerMode     = Prefix + "scaler-mode"

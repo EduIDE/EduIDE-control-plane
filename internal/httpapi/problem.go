@@ -44,6 +44,8 @@ const (
 	CodeGitApprovalLimit    ProblemCode = "git-approval-limit"
 	CodeGitNotAProvider     ProblemCode = "git-not-a-provider"
 	CodeGitNotConnected     ProblemCode = "git-not-connected"
+	// Announcements (ADR 0025).
+	CodeAnnouncementLimit ProblemCode = "announcement-limit-reached"
 )
 
 var problemStatus = map[ProblemCode]int{
@@ -71,6 +73,7 @@ var problemStatus = map[ProblemCode]int{
 	CodeGitApprovalLimit:    http.StatusConflict,
 	CodeGitNotAProvider:     http.StatusBadRequest,
 	CodeGitNotConnected:     http.StatusConflict,
+	CodeAnnouncementLimit:   http.StatusConflict,
 }
 
 func problem(code ProblemCode, detail string) *apiError {

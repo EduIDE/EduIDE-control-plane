@@ -1014,3 +1014,60 @@ a.git-row:hover {
     vertical-align: -1px;
     margin-right: 4px;
 }
+
+.announcements {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.announcement {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 10px 20px;
+    background: var(--surface-2);
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
+}
+
+.announcement.hot {
+    background: var(--warn-soft);
+    color: var(--warn);
+}
+
+.announcement > svg {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+}
+
+.announcement-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.announcement-body p {
+    margin: 0;
+}
+
+.announcement-phase {
+    display: inline-block;
+    margin-bottom: 2px;
+}
+
+.announcement-text {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.announcement-event {
+    font-weight: 600;
+}
+
+.announcement a {
+    color: inherit;
+    text-decoration: underline;
+}

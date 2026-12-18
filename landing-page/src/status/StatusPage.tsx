@@ -166,7 +166,7 @@ export const StatusPage = ({ config }: { config: AppConfig }): React.JSX.Element
         );
     }
     return (
-        <Shell config={config} back>
+        <Shell config={config} back announcements={data?.announcements ?? []}>
             <div className='status'>{body}</div>
         </Shell>
     );

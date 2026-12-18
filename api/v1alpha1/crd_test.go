@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -143,5 +144,84 @@ func mustReject(t *testing.T, c client.Client, ctx context.Context, o client.Obj
 	err := c.Create(ctx, o)
 	if err == nil || !strings.Contains(err.Error(), msg) {
 		t.Fatalf("create %s: want error containing %q, got %v", o.GetName(), msg, err)
+	}
+}
+
+func TestAnnouncementValidation(t *testing.T) {
+	if os.Getenv("KUBEBUILDER_ASSETS") == "" {
+		t.Skip("KUBEBUILDER_ASSETS not set; run via make test")
+	}
+	env := &envtest.Environment{CRDDirectoryPaths: []string{filepath.Join("..", "..", "config", "crd")}, ErrorIfCRDPathMissing: true}
+	cfg, err := env.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = env.Stop() }()
+	scheme := runtime.NewScheme()
+	_ = v1.AddToScheme(scheme)
+	c, err := client.New(cfg, client.Options{Scheme: scheme})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	at := func(h int) metav1.Time {
+		return metav1.NewTime(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Add(time.Duration(h) * time.Hour))
+	}
+	tp := func(h int) *metav1.Time { v := at(h); return &v }
+	ann := func(mut func(*v1.AnnouncementSpec)) *v1.Announcement {
+		a := &v1.Announcement{ObjectMeta: metav1.ObjectMeta{GenerateName: "ann-", Namespace: "default"},
+			Spec: v1.AnnouncementSpec{Message: "Maintenance tonight", StartsAt: at(0), EndsAt: at(48), Revision: 1}}
+		mut(&a.Spec)
+		return a
+	}
+	// a valid object with an event window and a link
+	mustCreate(t, c, ctx, ann(func(s *v1.AnnouncementSpec) {
+		s.Link, s.EventStartsAt, s.EventEndsAt = "https://status.example.org/maint?x=1", tp(24), tp(26)
+		s.Message = "Line one\nLine two"
+	}))
+	mustCreate(t, c, ctx, ann(func(s *v1.AnnouncementSpec) { s.EndsAt = at(720) })) // exactly 30 days
+	mustCreate(t, c, ctx, ann(func(s *v1.AnnouncementSpec) { s.EventStartsAt, s.EventEndsAt = tp(48), tp(50) }))
+
+	for _, tc := range []struct {
+		name string
+		mut  func(*v1.AnnouncementSpec)
+		want string
+	}{
+		{"endsAt equals startsAt", func(s *v1.AnnouncementSpec) { s.EndsAt = s.StartsAt }, "endsAt must be after startsAt"},
+		{"endsAt before startsAt", func(s *v1.AnnouncementSpec) { s.EndsAt = at(-1) }, "endsAt must be after startsAt"},
+		{"over 30 days", func(s *v1.AnnouncementSpec) { s.EndsAt = at(721) }, "at most 30 days"},
+		{"only eventStartsAt", func(s *v1.AnnouncementSpec) { s.EventStartsAt = tp(24) }, "go together"},
+		{"only eventEndsAt", func(s *v1.AnnouncementSpec) { s.EventEndsAt = tp(24) }, "go together"},
+		{"eventEndsAt equals eventStartsAt", func(s *v1.AnnouncementSpec) { s.EventStartsAt, s.EventEndsAt = tp(24), tp(24) }, "eventEndsAt must be after eventStartsAt"},
+		{"event starts after endsAt", func(s *v1.AnnouncementSpec) { s.EventStartsAt, s.EventEndsAt = tp(49), tp(50) }, "eventStartsAt must not be after endsAt"},
+		{"control character", func(s *v1.AnnouncementSpec) { s.Message = "bad\x07bell" }, "control characters"},
+		{"empty message", func(s *v1.AnnouncementSpec) { s.Message = "" }, "at least 1 chars"},
+		{"message too long", func(s *v1.AnnouncementSpec) { s.Message = strings.Repeat("a", 1025) }, "Too long"},
+		{"link with credentials", func(s *v1.AnnouncementSpec) { s.Link = "https://user:pw@example.org/" }, "should match"},
+		{"link scheme ftp", func(s *v1.AnnouncementSpec) { s.Link = "ftp://example.org/x" }, "should match"},
+		{"link javascript", func(s *v1.AnnouncementSpec) { s.Link = "javascript:alert(1)" }, "should match"},
+		{"link uppercase scheme", func(s *v1.AnnouncementSpec) { s.Link = "HTTPS://example.org/x" }, "should match"},
+		{"link with whitespace", func(s *v1.AnnouncementSpec) { s.Link = "https://example.org/a b" }, "should match"},
+		{"blank message", func(s *v1.AnnouncementSpec) { s.Message = " \n\t " }, "must not be blank"},
+		{"bidi override", func(s *v1.AnnouncementSpec) { s.Message = "a\u202eb" }, "bidirectional"},
+		{"bidi isolate", func(s *v1.AnnouncementSpec) { s.Message = "a\u2067b" }, "bidirectional"},
+		{"right-to-left mark", func(s *v1.AnnouncementSpec) { s.Message = "a\u200fb" }, "bidirectional"},
+		{"arabic letter mark", func(s *v1.AnnouncementSpec) { s.Message = "a\u061cb" }, "bidirectional"},
+		{"markdown link", func(s *v1.AnnouncementSpec) { s.Message = "[https://a.example](https://b.example)" }, "Markdown"},
+		{"link without host", func(s *v1.AnnouncementSpec) { s.Link = "https:///path" }, "should match"},
+		{"revision zero", func(s *v1.AnnouncementSpec) { s.Revision = 0 }, "should be greater than or equal to 1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) { mustReject(t, c, ctx, ann(tc.mut), tc.want) })
+	}
+
+	// the revision defaults to 1 when the field is absent
+	u := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "eduide.github.io/v1alpha1", "kind": "Announcement",
+		"metadata": map[string]any{"generateName": "ann-", "namespace": "default"},
+		"spec":     map[string]any{"message": "hi", "startsAt": "2026-12-01T00:00:00Z", "endsAt": "2026-12-02T00:00:00Z"},
+	}}
+	mustCreate(t, c, ctx, u)
+	if rev, _, _ := unstructured.NestedInt64(u.Object, "spec", "revision"); rev != 1 {
+		t.Fatalf("revision default: got %d", rev)
 	}
 }

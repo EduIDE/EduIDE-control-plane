@@ -16,6 +16,8 @@
   (dict "name" "service" "rules" (concat (list
     (dict "apiGroups" (list "eduide.github.io") "resources" (list "idetemplates" "idepools" "idesessions" "ideworkspaces") "verbs" (list "get" "list" "watch"))
     (dict "apiGroups" (list "eduide.github.io") "resources" (list "idesessions" "ideworkspaces") "verbs" (list "create" "delete"))
+    (dict "apiGroups" (list "eduide.github.io") "resources" (list "announcements") "verbs" (list "get" "list" "watch" "create" "update" "delete"))
+    (dict "apiGroups" (list "eduide.github.io") "resources" (list "announcements/status") "verbs" (list "patch"))
     (dict "apiGroups" (list "") "resources" (list "secrets") "verbs" (list "create" "get" "delete"))
     (dict "apiGroups" (list "events.k8s.io") "resources" (list "events") "verbs" (list "list" "watch"))
     (dict "apiGroups" (list "") "resources" (list "resourcequotas") "verbs" (list "get" "list"))) (include "ecp.gitRules" . | fromYamlArray)))

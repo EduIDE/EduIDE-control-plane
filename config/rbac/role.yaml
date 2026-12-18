@@ -54,6 +54,27 @@ rules:
 - apiGroups:
   - eduide.github.io
   resources:
+  - announcements
+  verbs:
+  - delete
+  - get
+  - list
+  - watch
+- apiGroups:
+  - eduide.github.io
+  resources:
+  - announcements/status
+  - idepools/status
+  - idesessions/status
+  - idetemplates/status
+  - ideworkspaces/status
+  verbs:
+  - get
+  - patch
+  - update
+- apiGroups:
+  - eduide.github.io
+  resources:
   - idepools
   - idetemplates
   verbs:
@@ -70,17 +91,6 @@ rules:
   - idetemplates/finalizers
   - ideworkspaces/finalizers
   verbs:
-  - update
-- apiGroups:
-  - eduide.github.io
-  resources:
-  - idepools/status
-  - idesessions/status
-  - idetemplates/status
-  - ideworkspaces/status
-  verbs:
-  - get
-  - patch
   - update
 - apiGroups:
   - eduide.github.io
