@@ -57,6 +57,16 @@ func TestGatewayAuth(t *testing.T) {
 			t.Fatalf("status %d body %s, want the 403 that names the cause", status, body)
 		}
 	})
+	// ADR 0005, amendment 2026-12-18: authz adds the header to its allow of the callback, and the answer is the
+	// redirect of the oauth2 filter. This proves Envoy puts it on that answer.
+	t.Run("login expires the authz session cookie", func(t *testing.T) {
+		for _, l := range ownerCookies() {
+			if strings.HasPrefix(l, instanceHost+" eduide-authz=;") && strings.Contains(l, "Max-Age=0") {
+				return
+			}
+		}
+		t.Fatalf("no answer of the login expired eduide-authz on the instance host: %v", ownerCookies())
+	})
 	t.Run("anonymous", func(t *testing.T) {
 		status, body, h := get(t, anon, s.URL)
 		if status != 302 || !strings.Contains(h.Get("Location"), keycloakHost) || strings.Contains(body, "fake-ide") {

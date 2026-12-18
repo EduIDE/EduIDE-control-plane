@@ -117,3 +117,30 @@ After a refresh the next request carries a valid ID token again and authz rebind
 The agent strips `eduide-authz` like the other login cookies.
 Parallel requests without an ID token each refresh with the same refresh token, so Keycloak's "Revoke Refresh Token" must stay off for the gateway client.
 Rotating the user salt changes the cookie key and signs everybody out of open IDEs once.
+
+## Amendment 2026-12-18: the authz cookie is no longer bound to the refresh token
+
+The binding of `eduide-authz` to the refresh token cookie (amendment 2026-11-19) broke the refresh it was built for.
+The oauth2 filter sets a new refresh token cookie with every refresh, and authz sees it only on the next request.
+authz rebound its cookie only on a request with a valid ID token, so only within the token lifetime after a refresh.
+An IDE that sent no HTTP request in that time came back with a cookie bound to the previous refresh token: authz restarted the login and expired all cookies, and every later fetch and WebSocket reconnect got `401 OAuth flow failed.` until the student reloaded the page.
+A quiet IDE talks over its open WebSocket only, so two HTTP requests more than a token lifetime apart, twice in a row, were enough (found on test3 on 2026-12-09: refresh after 5 minutes, sign-out after 10).
+
+authz therefore drops the binding.
+The cookie holds the owner and an expiry and is signed as before.
+Cookies in the format up to 3.2.0 stay valid; authz ignores their binding, so the upgrade signs nobody out.
+The sentences of the amendment 2026-11-19 about the binding no longer hold; the rest of it does.
+
+The binding kept the cookie of one account from counting next to the login of another account in the same browser.
+Two rules replace it:
+
+- authz adds a `Set-Cookie` that expires `eduide-authz` to its allow of `/oauth2/callback`, so every new login on the host starts without the cookie.
+  The e2e test `TestGatewayAuth` checks that the header reaches the browser on the redirect the oauth2 filter answers there.
+- A request with a valid ID token and a cookie of another owner gets the cookie replaced when authz allows it, and expired when authz denies it or restarts the login.
+
+What stays as before: without an ID token the oauth2 filter after authz must refresh the tokens, so the cookie never outlives the Keycloak session of the login cookies in the same browser.
+
+Accepted cost: the cookie alone now names its owner for up to 12 hours.
+Whoever can read it from the browser profile of a user (it is `HttpOnly`, so script cannot) and has a login of their own reaches that user's running session, also after the user's Keycloak session ended.
+Before, that also took the refresh token cookie of the same profile and a live Keycloak session.
+"Sign out" on the landing page expires the cookie when `config.instanceHost` is set (ADR 0024).
