@@ -13,11 +13,15 @@ import (
 // The authz session cookie closes a gap of ADR 0005: Envoy sets the Max-Age of the ID token cookie to the token
 // lifetime (Keycloak default 5 minutes), so the browser drops it, and because ext_authz runs before the oauth2
 // filter, the refresh with the refresh token never got a chance. While the ID token is valid, authz sets this
-// cookie with the owner, signed with SessionKey and bound to a hash of the (encrypted) refresh token cookie.
-// Without an ID token, authz takes the owner from it only with that same refresh token; the oauth2 filter that
-// follows then refreshes the tokens or, when Keycloak refuses, restarts the login. So the cookie never extends
-// a Keycloak session, and it is useless without the refresh token it is bound to. Parallel requests without an
-// ID token each refresh with the same refresh token, which assumes Keycloak's "Revoke Refresh Token" stays off.
+// cookie with the owner, signed with SessionKey. Without an ID token, authz takes the owner from it; the oauth2
+// filter that follows then refreshes the tokens or, when Keycloak refuses, restarts the login. So the cookie
+// never extends a Keycloak session, and it is useless without a login the oauth2 filter accepts.
+//
+// The cookie is not bound to the refresh token cookie: every refresh sets a new one, and authz sees it only on a
+// later request, so an IDE that sent no request while the new ID token lived lost its login (ADR 0025). What
+// the binding guarded is done directly instead: a new login on the host expires the cookie (callbackPath in
+// authz.go), and a valid ID token of another account replaces it on an allow and expires it on a denial
+// (renewSession, staleSession).
 const (
 	sessionCookie   = "eduide-authz"
 	sessionLifetime = 12 * time.Hour
@@ -38,43 +42,32 @@ func SessionKey(salt []byte) []byte {
 	return h[:]
 }
 
-// binding hashes the refresh token cookie; exactly one non-empty refresh token cookie is required.
-func binding(refresh []string) (string, bool) {
-	if len(refresh) != 1 || refresh[0] == "" {
-		return "", false
-	}
-	h := sha256.Sum256([]byte(refresh[0]))
-	return b64.EncodeToString(h[:16]), true
-}
-
 func (s *Server) sign(payload string) string {
 	m := hmac.New(sha256.New, s.SessionKey)
 	m.Write([]byte(payload))
 	return b64.EncodeToString(m.Sum(nil))
 }
 
-// sessionOwner returns the owner of the first valid session cookie that is bound to the refresh token of this
-// request. Every value is tried, so a cookie tossed in from a sibling host cannot hide the real one.
-func (s *Server) sessionOwner(values, refresh []string) (string, bool) {
+// sessionOwner returns the owner of the first valid session cookie. Every value is tried, so a cookie tossed in
+// from a sibling host cannot hide the real one.
+func (s *Server) sessionOwner(values []string) (string, bool) {
 	for _, v := range values {
-		if owner, exp, ok := s.parseSession(v, refresh); ok && time.Now().Before(exp) {
+		if owner, exp, ok := s.parseSession(v); ok && time.Now().Before(exp) {
 			return owner, true
 		}
 	}
 	return "", false
 }
 
-func (s *Server) parseSession(value string, refresh []string) (owner string, exp time.Time, ok bool) {
-	bind, ok := binding(refresh)
-	if len(s.SessionKey) == 0 || !ok {
-		return "", time.Time{}, false
-	}
+// parseSession reads "owner.expiry.signature". Cookies issued up to 3.2.0 carry a refresh token hash before the
+// signature; it is covered by the signature and otherwise ignored, so an upgrade signs nobody out.
+func (s *Server) parseSession(value string) (owner string, exp time.Time, ok bool) {
 	parts := strings.Split(value, ".")
-	if len(parts) != 4 {
+	if len(s.SessionKey) == 0 || len(parts) < 3 || len(parts) > 4 {
 		return "", time.Time{}, false
 	}
-	payload := strings.Join(parts[:3], ".")
-	if !hmac.Equal([]byte(s.sign(payload)), []byte(parts[3])) || parts[2] != bind {
+	sig := parts[len(parts)-1]
+	if !hmac.Equal([]byte(s.sign(strings.TrimSuffix(value, "."+sig))), []byte(sig)) {
 		return "", time.Time{}, false
 	}
 	o, err := b64.DecodeString(parts[0])
@@ -86,19 +79,30 @@ func (s *Server) parseSession(value string, refresh []string) (owner string, exp
 }
 
 // renewSession returns a Set-Cookie value when the request's session cookie is missing, belongs to another owner
-// or refresh token, or expires soon; otherwise "".
-func (s *Server) renewSession(values []string, owner string, refresh []string) string {
-	bind, ok := binding(refresh)
-	if len(s.SessionKey) == 0 || !ok {
+// or expires soon; otherwise "".
+func (s *Server) renewSession(values []string, owner string) string {
+	if len(s.SessionKey) == 0 {
 		return ""
 	}
 	for _, v := range values {
-		if o, exp, ok := s.parseSession(v, refresh); ok && o == owner && time.Until(exp) > sessionRenew {
+		if o, exp, ok := s.parseSession(v); ok && o == owner && time.Until(exp) > sessionRenew {
 			return ""
 		}
 	}
-	payload := b64.EncodeToString([]byte(owner)) + "." + strconv.FormatInt(time.Now().Add(sessionLifetime).Unix(), 10) + "." + bind
+	payload := b64.EncodeToString([]byte(owner)) + "." + strconv.FormatInt(time.Now().Add(sessionLifetime).Unix(), 10)
 	c := &http.Cookie{Name: sessionCookie, Value: payload + "." + s.sign(payload), Path: "/", Domain: s.InstanceHost,
 		MaxAge: int(sessionLifetime.Seconds()), Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}
 	return c.String()
+}
+
+// staleSession reports whether a session cookie of the request names another owner. A valid ID token of
+// another account means a new login on this host, so that cookie must go. A value that does not verify names
+// nobody and is left alone: expiring for it would take the owner's own cookie along.
+func (s *Server) staleSession(values []string, owner string) bool {
+	for _, v := range values {
+		if o, _, ok := s.parseSession(v); ok && o != owner {
+			return true
+		}
+	}
+	return false
 }

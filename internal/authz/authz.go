@@ -34,6 +34,8 @@ import (
 const (
 	// logoutPath is the logoutPath of the SecurityPolicy. authz answers it itself; see Server.logout.
 	logoutPath = "/oauth2/logout"
+	// callbackPath is the path of the SecurityPolicy's redirectURL: a login on this host ends there.
+	callbackPath = "/oauth2/callback"
 	// reloginCookie marks that a wrong account already got its one forced re-login; see Server.wrongAccount.
 	reloginCookie = "eduide-authz-relogin"
 	// reloginLifetime only has to cover the redirect round trip. A loop takes under a second, a user who logs in
@@ -79,6 +81,8 @@ type decision struct {
 	result, reason string
 	redirect       *redirect
 	setCookie      string
+	// expireSession expires the session cookie with a denial.
+	expireSession bool
 	// body is the HTML page of a terminal denial; empty keeps the bare status code.
 	body string
 }
@@ -154,10 +158,15 @@ func (s *Server) decide(ctx context.Context, h *authv3.AttributeContext_HttpRequ
 	}
 	// Everything else under /oauth2/ belongs to the oauth2 filter that runs after authz.
 	if strings.HasPrefix(clean, "/oauth2/") && clean != logoutPath {
-		return allow("oauth2"), ""
+		d := allow("oauth2")
+		if clean == callbackPath {
+			// A new login starts without a session cookie, so the one of an earlier account cannot outlive it.
+			d.setCookie = s.expireCookie(sessionCookie)
+		}
+		return d, ""
 	}
 	cookies := parseCookies(cookieHeaders(h))
-	var tokens, expire, refresh, authzCookies []string
+	var tokens, expire, authzCookies []string
 	retried := false
 	seen := map[string]bool{}
 	for _, c := range cookies {
@@ -167,11 +176,8 @@ func (s *Server) decide(ctx context.Context, h *authv3.AttributeContext_HttpRequ
 		if !isAuthCookie(c.name, s.IDTokenCookie) {
 			continue
 		}
-		switch {
-		case c.name == sessionCookie:
+		if c.name == sessionCookie {
 			authzCookies = append(authzCookies, c.value)
-		case strings.HasPrefix(c.name, "RefreshToken"):
-			refresh = append(refresh, c.value)
 		}
 		if !seen[c.name] {
 			seen[c.name] = true
@@ -205,23 +211,29 @@ func (s *Server) decide(ctx context.Context, h *authv3.AttributeContext_HttpRequ
 		owner = o
 	}
 	setCookie := ""
+	// drop expires a session cookie of another account together with the 403: this request has no allow that
+	// would overwrite it, and it must not count once the ID token is gone.
+	drop := func(d decision) decision { return d }
 	if idTokenOK {
-		setCookie = s.renewSession(authzCookies, owner, refresh)
+		setCookie = s.renewSession(authzCookies, owner)
+		if s.staleSession(authzCookies, owner) {
+			drop = func(d decision) decision { d.expireSession = true; return d }
+		}
 	} else {
 		// The browser drops the ID token cookie when the token expires; the session cookie keeps the owner
 		// until the oauth2 filter after authz has refreshed the tokens with the refresh token (session.go).
 		var ok bool
-		if owner, ok = s.sessionOwner(authzCookies, refresh); !ok {
+		if owner, ok = s.sessionOwner(authzCookies); !ok {
 			return s.login(h, expire), ""
 		}
 	}
 	user = telemetry.UserID(s.Salt, owner)
 	sessions, err := s.Sessions.ByInstance(ctx, instance)
 	if err != nil {
-		return deny("internal"), user
+		return drop(deny("internal")), user
 	}
 	if instance == "" || len(sessions) == 0 {
-		return deny("unknown-instance"), user
+		return drop(deny("unknown-instance")), user
 	}
 	reason := "not-owner"
 	for i := range sessions {
@@ -239,9 +251,9 @@ func (s *Server) decide(ctx context.Context, h *authv3.AttributeContext_HttpRequ
 		}
 	}
 	if reason == "not-owner" {
-		return s.wrongAccount(h, expire, retried), user
+		return drop(s.wrongAccount(h, expire, retried)), user
 	}
-	return deny(reason), user
+	return drop(deny(reason)), user
 }
 
 // wrongAccount (ADR 0024) answers a request to somebody else's session while this host holds a valid login of
@@ -382,9 +394,7 @@ func (s *Server) response(d decision) *authv3.CheckResponse {
 			hs = append(hs, header("Set-Cookie", d.redirect.set))
 		}
 		for _, n := range d.redirect.expire {
-			c := &http.Cookie{Name: n, Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}
-			c.Domain = s.InstanceHost
-			if v := c.String(); v != "" {
+			if v := s.expireCookie(n); v != "" {
 				hs = append(hs, header("Set-Cookie", v))
 			}
 		}
@@ -394,7 +404,16 @@ func (s *Server) response(d decision) *authv3.CheckResponse {
 	if d.body != "" {
 		hs = []*corev3.HeaderValueOption{header("Content-Type", "text/html; charset=utf-8")}
 	}
+	if d.expireSession {
+		hs = append(hs, header("Set-Cookie", s.expireCookie(sessionCookie)))
+	}
 	return denied(typev3.StatusCode_Forbidden, hs, d.body)
+}
+
+// expireCookie is the Set-Cookie value that deletes a login cookie of the instance host; "" for an invalid name.
+func (s *Server) expireCookie(name string) string {
+	c := &http.Cookie{Name: name, Path: "/", Domain: s.InstanceHost, MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode}
+	return c.String()
 }
 
 func denied(code typev3.StatusCode, hs []*corev3.HeaderValueOption, body string) *authv3.CheckResponse {
