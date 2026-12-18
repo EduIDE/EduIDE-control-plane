@@ -35,7 +35,7 @@ Chosen option: "Drop the binding and remove the cookie of another account direct
 - `eduide-authz` holds the owner and an expiry and is signed as before (HMAC-SHA256, key derived from the user salt, 12 hours).
 - authz still accepts cookies in the format up to 3.2.0 and ignores their binding, which the signature covers.
 - Without a valid ID token, authz takes the owner from the cookie. The oauth2 filter that follows refreshes the tokens or restarts the login, as before.
-- authz issues the cookie on every allowed request with a valid ID token, also without a refresh token cookie; without one the oauth2 filter restarts the login anyway.
+- On an allowed request with a valid ID token, authz issues the cookie when it is missing, names another owner or expires within six hours. It does so also without a refresh token cookie; without one the oauth2 filter restarts the login anyway.
 
 The binding kept the cookie of one account from counting next to the login of another. Three rules replace it:
 
