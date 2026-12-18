@@ -18,9 +18,10 @@ import (
 // never extends a Keycloak session, and it is useless without a login the oauth2 filter accepts.
 //
 // The cookie is not bound to the refresh token cookie: every refresh sets a new one, and authz sees it only on a
-// later request, so an IDE that sent no request while the new ID token lived lost its login (amendment
-// 2026-12-18). What the binding guarded is done directly instead: a new login on the host and a valid ID token
-// of another account both expire the cookie (callbackPath and staleSession in authz.go).
+// later request, so an IDE that sent no request while the new ID token lived lost its login (ADR 0025). What
+// the binding guarded is done directly instead: a new login on the host expires the cookie (callbackPath in
+// authz.go), and a valid ID token of another account replaces it on an allow and expires it on a denial
+// (renewSession, staleSession).
 const (
 	sessionCookie   = "eduide-authz"
 	sessionLifetime = 12 * time.Hour
@@ -94,11 +95,12 @@ func (s *Server) renewSession(values []string, owner string) string {
 	return c.String()
 }
 
-// staleSession reports whether a session cookie of the request does not name owner. A valid ID token of
-// another account means a new login on this host, so that cookie must go.
+// staleSession reports whether a session cookie of the request names another owner. A valid ID token of
+// another account means a new login on this host, so that cookie must go. A value that does not verify names
+// nobody and is left alone: expiring for it would take the owner's own cookie along.
 func (s *Server) staleSession(values []string, owner string) bool {
 	for _, v := range values {
-		if o, _, ok := s.parseSession(v); !ok || o != owner {
+		if o, _, ok := s.parseSession(v); ok && o != owner {
 			return true
 		}
 	}

@@ -75,6 +75,7 @@ func TestSessionCookie(t *testing.T) {
 		// denial must drop it: otherwise it would name alice again once bob's ID token is gone.
 		{"valid id token of bob, alice's cookie, denied: cookie expires", bob + "; " + refresh + "; " + sess("alice", in) + "; " + reloginCookie + "=1", "deny", "not-owner", false, "", true},
 		{"valid id token of bob, alice's cookie, unknown instance: cookie expires", bob + "; " + refresh + "; " + sess("alice", in), "deny", "unknown-instance", false, "/cccccccccccccccccccc/", true},
+		{"valid id token of bob, own cookie and a tossed garbage cookie, unknown instance: cookie stays", bob + "; " + refresh + "; " + sess("bob", in) + "; " + sessionCookie + "=x.y.z.w", "deny", "unknown-instance", false, "/cccccccccccccccccccc/", false},
 		{"valid id token of bob, own cookie, unknown instance: cookie stays", bob + "; " + refresh + "; " + sess("bob", in), "deny", "unknown-instance", false, "/cccccccccccccccccccc/", false},
 		{"id token copies of two owners fall back to the session cookie", good + "; " + bob + "; " + refresh + "; " + sess("alice", in), "allow", "owner", false, "", false},
 	}

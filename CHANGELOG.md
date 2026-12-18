@@ -7,9 +7,9 @@ All notable changes to the EduIDE control plane. One tag `vX.Y.Z` versions the i
 ### Fixes
 
 - **The favicon is no longer squashed.** The landing page linked the tall logo PNG as its icon, which the browser squeezed into a square. It now links a square `favicon.svg` and a `favicon.ico` with the EduIDE logo, which also replaces the old Theia icon in `favicon.ico`.
-- **An open IDE keeps its login.** An IDE that sent no request for more than five minutes, twice in a row, lost its login: every later request and reconnect got `401 OAuth flow failed.` until the page was reloaded. authz no longer binds its cookie `eduide-authz` to the refresh token cookie, which changes with every refresh (ADR 0005, amendment 2026-12-18).
+- **An open IDE keeps its login.** An IDE that sent no request for more than five minutes, twice in a row, lost its login: every later request and reconnect got `401 OAuth flow failed.` until the page was reloaded. authz no longer binds its cookie `eduide-authz` to the refresh token cookie, which changes with every refresh (ADR 0025).
 - Open IDEs stay signed in over the upgrade: authz still accepts the `eduide-authz` cookies of 3.2.0.
-- Every login on the instance host and every request of another account expire the `eduide-authz` cookie of an earlier account.
+- A login on the instance host expires the `eduide-authz` cookie of an earlier account. A request with a valid ID token of another account replaces that cookie when authz allows it and expires it when authz denies it.
 
 ### Security
 

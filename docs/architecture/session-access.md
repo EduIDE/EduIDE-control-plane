@@ -31,7 +31,7 @@ For every request on a session route, in this order:
 
 The instance id is random and unguessable, so allowing a request without cookies leaks nothing about sessions.
 The oauth2 filter redirects only page navigations to Keycloak; XHR, fetch and WebSocket requests (`Sec-Fetch-Mode` other than `navigate`) get a 401 (`oidc.denyRedirect`), because they cannot follow the redirect and each redirect leaves two login flow cookies behind.
-The ID token cookie lives only as long as the token, so `authz` keeps the owner in its own signed cookie `eduide-authz`; without an ID token it accepts that cookie, and the oauth2 filter then refreshes the tokens or restarts the login (ADR 0005, amendments 2026-11-19 and 2026-12-18).
+The ID token cookie lives only as long as the token, so `authz` keeps the owner in its own signed cookie `eduide-authz`; without an ID token it accepts that cookie, and the oauth2 filter then refreshes the tokens or restarts the login (ADR 0005, amendment 2026-11-19, and [ADR 0025](../adr/0025-authz-session-cookie-without-refresh-token-binding.md)).
 Release removes access first: the session leaves `Ready`, `authz` denies at once, then the operator deletes the pod.
 WebSockets are checked at the upgrade request.
 
