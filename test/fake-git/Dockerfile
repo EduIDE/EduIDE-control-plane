@@ -1,5 +1,5 @@
 # Build context is this directory: docker build -t ghcr.io/eduide/eduide-control-plane/fake-git:e2e test/fake-git
-FROM golang:1.27.4 AS build
+FROM golang:1.27.5 AS build
 WORKDIR /src
 COPY go.mod ./
 COPY *.go ./

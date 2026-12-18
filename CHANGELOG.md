@@ -24,6 +24,15 @@ EduIDE gains **announcements**: administrators publish a message such as a maint
 - **Upgrade order:** the CRD chart first, because of the new CRD `Announcement`, then the control plane chart per deployment (the service and operator Roles gain the rights for it), then the landing page chart. IDE images need the new `eduide-session` extension to show the maintenance time and the link; older ones show the plain text once per IDE load. An IDE with `eduide-session` older than 0.4.0 shows a notice with a repeated message only once per IDE load.
 - The REST API gained additive endpoints and fields: `/admin/announcements` (list, create, update, delete), the problem code `announcement-limit-reached`, and `announcements` in `GET /api/v1/status`. The agent protocol `Notice` gained optional `id`, `link`, `eventStartsAt`, `eventEndsAt`.
 
+### Fixes
+
+- **The favicon is no longer squashed.** The landing page linked the tall logo PNG as its icon, which the browser squeezed into a square. It now links a square `favicon.svg` and a `favicon.ico` with the EduIDE logo, which also replaces the old Theia icon in `favicon.ico`.
+
+### Security
+
+- Go 1.27.5 and `golang.org/x/net` 0.64.0, which fix GO-2026-7051 and GO-2026-7052 (HTTP/2).
+- The landing page builds with Vite 8.3.8, which fixes GHSA-p4f5-76q4-ffq7 (remote code execution through a network-exposed dev server; the production image serves built files only).
+
 ## [3.2.0] - 2026-12-07
 
 EduIDE 3.2.0 makes the landing page installable as an app, shows the release version in its footer, and fixes switching accounts.
